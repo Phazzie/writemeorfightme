@@ -5,30 +5,96 @@
   "description": "Input: the model's whole reply text. Finds the JSON object even if it is wrapped in ```json fences or has words before or after it; takes the first complete top-level object that has a 'findings' array. Never invents a finding, never edits a quote. A reply that can't be read gives ok:false and the raw text is still shown to the person.",
   "$defs": {
     "finding": {
-      "type": "object", "additionalProperties": false, "required": ["quote", "issue", "fix", "severity"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "quote",
+        "issue",
+        "fix",
+        "severity"
+      ],
       "properties": {
-        "quote": { "type": "string", "description": "Exactly as the model wrote it. May be empty if the finding is about something missing." },
-        "issue": { "type": "string", "minLength": 1 },
-        "fix": { "type": "string" },
-        "severity": { "enum": ["high", "medium", "low"], "description": "Anything else the model writes is mapped: critical/major/severe -> high, moderate -> medium, minor/nit -> low, missing/unknown -> medium" }
+        "quote": {
+          "type": "string",
+          "description": "Exactly as the model wrote it. May be empty if the finding is about something missing."
+        },
+        "issue": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fix": {
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "description": "Anything else the model writes is mapped: critical/major/severe -> high, moderate -> medium, minor/nit -> low, missing/unknown -> medium"
+        }
       }
     },
     "result": {
       "oneOf": [
         {
-          "type": "object", "additionalProperties": false, "required": ["ok", "verdict", "summary", "findings"],
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "ok",
+            "verdict",
+            "summary",
+            "findings"
+          ],
           "properties": {
-            "ok": { "const": true },
-            "verdict": { "enum": ["pass", "minor", "major", "fail"], "description": "Mapped from the model's word (pass/clean/ok -> pass, minor/some -> minor, major/significant -> major, fail/failed -> fail). Missing or unknown -> 'minor' if any findings, else 'pass', and 'verdictGuessed' is true." },
-            "verdictGuessed": { "type": "boolean" },
-            "summary": { "type": "string" },
-            "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } },
-            "skipped": { "type": "integer", "minimum": 0, "description": "Findings left out because they had no issue text" }
+            "ok": {
+              "const": true
+            },
+            "verdict": {
+              "enum": [
+                "pass",
+                "minor",
+                "major",
+                "fail"
+              ],
+              "description": "Mapped from the model's word (pass/clean/ok -> pass, minor/some -> minor, major/significant -> major, fail/failed -> fail). Missing or unknown -> 'minor' if any findings, else 'pass', and 'verdictGuessed' is true."
+            },
+            "verdictGuessed": {
+              "type": "boolean"
+            },
+            "summary": {
+              "type": "string"
+            },
+            "findings": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/finding"
+              }
+            },
+            "skipped": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Findings left out because they had no issue text"
+            }
           }
         },
         {
-          "type": "object", "additionalProperties": false, "required": ["ok", "error"],
-          "properties": { "ok": { "const": false }, "error": { "type": "string", "minLength": 1, "description": "Plain words, e.g. 'The model didn't reply in the findings format. Its reply is shown below.'" } }
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "ok",
+            "error"
+          ],
+          "properties": {
+            "ok": {
+              "const": false
+            },
+            "error": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Exactly the \"check reply unreadable\" sentence in plan/06-files.md."
+            }
+          }
         }
       ]
     }

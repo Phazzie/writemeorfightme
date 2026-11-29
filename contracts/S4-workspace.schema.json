@@ -187,6 +187,10 @@
         },
         "updatedAt": {
           "$ref": "common.schema.json#/$defs/time"
+        },
+        "note": {
+          "type": "string",
+          "description": "The S6 reader note, kept so the person can always see what was left out (failure 2)"
         }
       }
     },
