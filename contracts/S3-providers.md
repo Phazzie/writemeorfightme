@@ -11,6 +11,9 @@ All calls go straight from the browser to the provider's host (all four allow it
 | Generate | `POST https://api.anthropic.com/v1/messages` | `POST https://api.openai.com/v1/responses` | `POST https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse` | `POST https://api.x.ai/v1/chat/completions` |
 | List models | `GET /v1/models?limit=1000` | `GET /v1/models` | `GET /v1beta/models?pageSize=1000` | `GET /v1/models` |
 | Auth header | `x-api-key`, plus `anthropic-version: 2026-10-21` and `anthropic-dangerous-direct-browser-access: true` | `authorization: Bearer <key>` | `x-goog-api-key` | `authorization: Bearer <key>` |
+| All headers, generate | `content-type: application/json`, `x-api-key`, `anthropic-version`, `anthropic-dangerous-direct-browser-access` | `content-type: application/json`, `authorization` | `content-type: application/json`, `x-goog-api-key` | `content-type: application/json`, `authorization` |
+| All headers, list models | `x-api-key`, `anthropic-version`, `anthropic-dangerous-direct-browser-access` | `authorization` | `x-goog-api-key` | `authorization` |
+| Header names | all lower case, exactly as written; no other headers | | | |
 | Canon | first `system` block, with `cache_control: {type: "ephemeral"}` | start of `instructions` | first part of `systemInstruction.parts` | start of the `system` message |
 | Task instructions | second `system` block | rest of `instructions` after a blank line | second part | rest of the `system` message after a blank line |
 | User text | `messages: [{role: "user", content}]` | `input` (string) | `contents: [{role: "user", parts: [{text}]}]` | `messages: [..., {role: "user", content}]` |
@@ -30,10 +33,10 @@ All four send Server-Sent Events. Lines may end in `\n` or `\r\n`. An event can 
 | --- | --- | --- | --- | --- | --- |
 | Anthropic | `content_block_delta` with `delta.type = text_delta` → `delta.text` | `thinking_delta`, `signature_delta` | `message_start.message.usage` (input_tokens, cache_read_input_tokens, cache_creation_input_tokens); `message_delta.usage.output_tokens` | `message_start.message.model` | `message_stop`; stop reason in `message_delta.delta.stop_reason` |
 | OpenAI | `response.output_text.delta` → `delta`; `response.refusal.delta` → `delta` (counts as blocked) | reasoning summary events | `response.completed/incomplete.response.usage` (input_tokens, output_tokens, input_tokens_details.cached_tokens) | `response.model` | `response.completed` (complete), `response.incomplete` (reason in `response.incomplete_details.reason`), `response.failed` (error) |
-| Gemini | `candidates[0].content.parts[].text` where `thought` is not true | parts with `thought: true` | `usageMetadata` (promptTokenCount, candidatesTokenCount + thoughtsTokenCount, cachedContentTokenCount) | `modelVersion` | connection closes after a chunk with `candidates[0].finishReason` |
+| Gemini | `candidates[0].content.parts[].text` where `thought` is not true | parts with `thought: true` | `usageMetadata` (promptTokenCount, candidatesTokenCount + thoughtsTokenCount, cachedContentTokenCount) | `modelVersion` | connection closes after a chunk with `candidates[0].finishReason`, or a chunk with `promptFeedback.blockReason` and no candidates |
 | xAI | `choices[0].delta.content` | `choices[0].delta.reasoning_content` | last chunk `usage` (prompt_tokens, completion_tokens, prompt_tokens_details.cached_tokens) | `model` | `data: [DONE]`; stop reason in `choices[0].finish_reason` |
 
-If the stream closes before the "End" marker, or no bytes arrive for 180 seconds, the result is status `error` with kind `stream_broken`, and the text so far is kept (failures 3 and 6).
+If the stream closes before the "End" marker, or (after the first text) no bytes arrive for 180 seconds, or no text at all arrives within 10 minutes, the result is status `error` with kind `stream_broken`, and the text so far is kept (failures 3 and 6).
 
 Usage numbers (docs), so every provider means the same thing:
 
@@ -61,10 +64,10 @@ Error bodies are read by trying JSON first whatever the content-type says (OpenA
 
 | Kind | Anthropic | OpenAI | Gemini | xAI | Source |
 | --- | --- | --- | --- | --- | --- |
-| bad_key | 401 `authentication_error` | 401 `invalid_api_key` | 400 with `details[].reason = API_KEY_INVALID`; 403 with no key | 400 `invalid-argument` with "Incorrect API key"; 401 `unauthenticated:*` | probe |
+| bad_key | 401 `authentication_error` | 401, any code | 400 with `details[].reason = API_KEY_INVALID`; 403 with no key | 400 `invalid-argument` with "Incorrect API key"; 401 `unauthenticated:*` | probe |
 | no_access | 403 `permission_error` | 403 | 403 `PERMISSION_DENIED` (key present) | 403 | docs |
-| no_model | 404 `not_found_error` | 404 `model_not_found` | 404 `NOT_FOUND` | 404, or 400 mentioning the model | docs |
-| rate_limit | 429 `rate_limit_error` | 429 `rate_limit_exceeded` | 429 `RESOURCE_EXHAUSTED` (no quota wording) | 429 | docs |
+| no_model | 404 `not_found_error` | 404 `model_not_found` | 404 `NOT_FOUND` | 404, or 400 whose message contains the requested model name (only when that name is not empty) | docs |
+| rate_limit | 429 `rate_limit_error` | 429 `rate_limit_exceeded` | 429 `RESOURCE_EXHAUSTED` | 429 | docs |
 | out_of_credit | 400 with "credit balance" in the message | 429 `insufficient_quota` | never (Gemini 429 is always rate_limit; its action text mentions quota and billing in Google AI Studio) | 403/429 with "credits" in the message | docs |
 | too_long | 400 with "prompt is too long" | 400 `context_length_exceeded` | 400 with "token" and "exceeds" | 400 with "maximum context length" | docs |
 | overloaded | 529 `overloaded_error` | 503 | 503 `UNAVAILABLE` | 503 | docs |
@@ -95,3 +98,11 @@ Error bodies:
 - OpenAI `{data: [{id, ...}]}`; keep everything (the person picks), sorted
 - Gemini `{models: [{name: "models/x", supportedGenerationMethods: [...]}]}`; keep only those with `generateContent`
 - xAI `{data: [{id, ...}]}`
+
+## Checked first at step 21 (docs-only facts that would break every call if wrong)
+
+1. `anthropic-version: 2026-10-21` is accepted.
+2. Each default model name exists for Trizzy's keys.
+3. Each provider's stream matches the fixtures (text, end marker, usage).
+4. A cut-off reply is reported as cut off for each provider.
+5. Whether `retry-after` can be read by the page for each provider.

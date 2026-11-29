@@ -2,15 +2,28 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "S5-keys.schema.json",
   "title": "S5: app -> saved keys (browser storage, apart from the workspace)",
-  "description": "Keys live only here. 'Remember keys' on: localStorage item 'wmofm.keys'. Off: sessionStorage item 'wmofm.keys' (gone when the tab closes) and the localStorage item is removed. The choice itself is localStorage item 'wmofm.rememberKeys' = 'true' | 'false' (default 'true'). Nothing else in the app reads these items except the model caller (S2) at call time and the Settings screen. Keys are never logged, never put in a URL, never shown in full after saving (Settings shows the last 4 characters), and never in any export, backup or error text.",
+  "description": "Keys live only here. 'Remember keys' on: localStorage item 'wmofm.keys'. Off: sessionStorage item 'wmofm.keys' (gone when the tab closes) and the localStorage item is removed. The choice itself is localStorage item 'wmofm.rememberKeys' = 'true' | 'false' (default 'true'). Only store/keys.js reads or writes these items. Other code gets keys from it as function arguments (actions to pass a key into a call, files.js and the screens that download files to scan for keys, Settings to show the last four characters) and never stores them anywhere else. Keys are never logged, never put in a URL, never shown in full after saving (Settings shows the last 4 characters), and never in any export, backup or error text.",
   "$defs": {
     "keys": {
-      "type": "object", "additionalProperties": false,
+      "type": "object",
+      "additionalProperties": false,
       "properties": {
-        "anthropic": { "type": "string", "minLength": 1 },
-        "openai": { "type": "string", "minLength": 1 },
-        "gemini": { "type": "string", "minLength": 1 },
-        "xai": { "type": "string", "minLength": 1 }
+        "anthropic": {
+          "type": "string",
+          "minLength": 1
+        },
+        "openai": {
+          "type": "string",
+          "minLength": 1
+        },
+        "gemini": {
+          "type": "string",
+          "minLength": 1
+        },
+        "xai": {
+          "type": "string",
+          "minLength": 1
+        }
       },
       "description": "A provider with no key is absent, not an empty string. Saved keys are trimmed of spaces and line breaks."
     }

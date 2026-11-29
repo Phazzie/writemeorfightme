@@ -49,28 +49,13 @@
           "additionalProperties": false,
           "required": [
             "draftWith",
-            "critiqueWith",
-            "checkWith",
             "improveWith",
             "blindCompare",
-            "openSessionId"
+            "openSessionId",
+            "reviewWith"
           ],
           "properties": {
             "draftWith": {
-              "type": "array",
-              "items": {
-                "$ref": "common.schema.json#/$defs/provider"
-              },
-              "uniqueItems": true
-            },
-            "critiqueWith": {
-              "type": "array",
-              "items": {
-                "$ref": "common.schema.json#/$defs/provider"
-              },
-              "uniqueItems": true
-            },
-            "checkWith": {
               "type": "array",
               "items": {
                 "$ref": "common.schema.json#/$defs/provider"
@@ -93,6 +78,14 @@
                 "string",
                 "null"
               ]
+            },
+            "reviewWith": {
+              "type": "array",
+              "items": {
+                "$ref": "common.schema.json#/$defs/provider"
+              },
+              "uniqueItems": true,
+              "description": "Providers chosen by the review chips; used for critiques, comparisons and checks"
             }
           }
         }
@@ -211,7 +204,9 @@
       ],
       "properties": {
         "id": {
-          "$ref": "common.schema.json#/$defs/id"
+          "type": "string",
+          "pattern": "^(starter-(wtf|ai-tells|canon-fidelity|flattening|dialogue-voice|pov-knowledge)|[A-Za-z0-9_-]{6,40})$",
+          "description": "Starter checks have the fixed id starter-<starterId>; others a uid()"
         },
         "kind": {
           "const": "check"

@@ -121,7 +121,7 @@
                   },
                   "authorName": {
                     "type": "string",
-                    "description": "e.g. 'Claude (claude-opus-5-5)' or 'Trizzy'; left out of the prompt entirely when blind"
+                    "description": "'<Label> (<model>)' e.g. 'Claude (claude-opus-5-5)', or 'Me' for my own draft; left out of the prompt entirely when blind"
                   }
                 }
               }

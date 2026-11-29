@@ -9,7 +9,7 @@ The end-to-end test finds things only by these `data-testid`s and labels. Builde
 | `nav-studio`, `nav-canon`, `nav-checks`, `nav-sessions`, `nav-settings` | nav links (`href="#studio"` …) | "Studio", "Canon", "Checks", "Sessions", "Settings" |
 | `view` | the `<main>` holding the screen; has `data-view="<name>"` | — |
 | `save-status` | status line | "Saved" / "Saving…" / the plain error |
-| `fatal` | full-screen error when the workspace can't open | the S4 sentence |
+| `fatal` | full-screen error when the workspace can't open, or the app is open in another tab | the S4 sentence, or the second-tab sentence |
 
 ## Settings
 
@@ -46,7 +46,7 @@ The end-to-end test finds things only by these `data-testid`s and labels. Builde
 | `canon-note-<id>` | reader note, if any | the S6 note |
 | `canon-view-<id>` | button | "View / edit" |
 | `canon-text-<id>` | textarea while editing | the full text |
-| `canon-save-<id>` | button | "Save" |
+| `canon-save-<id>` | button that closes the editor (the text is already saved within 1 s of typing) | "Done" |
 | `canon-delete-<id>` | button | "Delete" (then `confirm-replace`-style box with `confirm-delete` / `confirm-cancel`, "Delete" / "Cancel") |
 | `canon-total` | active canon size | "Active canon: N documents, X characters" |
 
@@ -56,7 +56,7 @@ The end-to-end test finds things only by these `data-testid`s and labels. Builde
 | --- | --- | --- |
 | `check-new` | button | "New check" |
 | `check-item-<id>` | list row | the check's name |
-| `check-name` | text input of the selected check | label "Name" |
+| `check-name` | text input of the selected check (saved within 1 s of typing) | label "Name" |
 | `check-instructions` | textarea of the selected check | label "What to look for" |
 | `check-copy` / `check-delete` | buttons | "Make a copy" / "Delete" (confirm with `confirm-delete`) |
 | `checks-restore` | button | "Restore starter checks" |
@@ -76,7 +76,7 @@ The end-to-end test finds things only by these `data-testid`s and labels. Builde
 | testid | What | Label / content |
 | --- | --- | --- |
 | `prompt` | textarea | label "Scene request" |
-| `improve-chip-<p>`, `draft-chip-<p>`, `review-chip-<p>` | toggle buttons with `aria-pressed` | provider label |
+| `improve-chip-<p>`, `draft-chip-<p>`, `review-chip-<p>` | toggle buttons with `aria-pressed`; saved to settings `studio.improveWith`, `studio.draftWith`, `studio.reviewWith` | provider label |
 | `improve` | button | "Improve prompt" |
 | `improvement-<id>` | one improved-prompt result (a run, see Run below) | — |
 | `use-prompt-<id>` | button | "Use this prompt" |
@@ -89,7 +89,7 @@ The end-to-end test finds things only by these `data-testid`s and labels. Builde
 | `draft-<L>-text` | the draft text (plain text, `white-space: pre-wrap`); highlights are `<mark data-testid="highlight">` | — |
 | `draft-<L>-delete` | button | "Delete" (confirm with `confirm-delete`) |
 | `draft-<L>-revise` | button | "Revise" |
-| `revise-pick-<id>` | checkbox next to each critique and check result in that column, while revising | — |
+| `revise-pick-<id>` | checkbox next to each critique (`<id>` = run id) and check result (`<id>` = `checkResult.id`) in that column, while revising | — |
 | `revise-model` | select, only for my own draft | provider labels |
 | `revise-go` | button | "Revise with selected" |
 | `own-draft-open` | button | "Add my own draft" |
@@ -103,7 +103,7 @@ The end-to-end test finds things only by these `data-testid`s and labels. Builde
 | `run-checks` | button | "Run checks" |
 | `compare-<id>` | one comparison result (a run) | — |
 | `critique-<id>` | one critique (a run), inside its draft column | — |
-| `checkresult-<id>` | one check result (a run plus findings), inside its draft column | — |
+| `checkresult-<id>` | one check result (a run plus findings), inside its draft column; `<id>` is `checkResult.id`, and its run parts use the prefix `checkresult-<id>` too (Stop / Run again act on `checkResult.run.id`) | — |
 | `verdict-<id>` | verdict badge of a check result; `data-verdict` | "Pass" / "Minor problems" / "Major problems" / "Fail" |
 | `finding-<id>-<n>` | one finding (n from 0); `data-found="true|false|missing"` | quote, problem, fix, severity |
 | `finding-tag-<id>-<n>` | tag on a finding that isn't found | "not found in draft" / "about something missing" |

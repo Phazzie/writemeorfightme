@@ -11,6 +11,8 @@ Ground rules for every file:
 - Logic files take what they need as arguments (fetch, storage, clock, sleep) instead of reaching for globals, so tests can hand them fakes. Only `public/js/app.js` and the `ui/` files touch the page.
 - Keys are stored only by `store/keys.js`. Other files receive a key only as a function argument, use it for that call, and never store, log or return it (except `request.js` putting it in the auth header). No file writes a key to the console.
 - Contracts are in `contracts/`. "Matches S4 session" means valid against that schema.
+- Argument conventions used everywhere: `now` is a function returning an ISO time string (`() => new Date().toISOString()`); `savedKeys` is the object from `keys.getAll()` (`{ anthropic?: string, … }`, only its values are used); "run id" is `run.id`; a check result is identified by `checkResult.id`; Stop and Run again always take a run id (for a check result, `checkResult.run.id`).
+- Screens use CSS classes only, never `style` attributes or inline styles (the S1 security policy blocks them).
 
 ---
 
@@ -44,7 +46,7 @@ Promises:
 - P-server-7: every response (200, 404, 405) has the exact S1 Content-Security-Policy header and `Cache-Control: no-store`.
 - P-server-8: the server listens on 127.0.0.1 only (its address is 127.0.0.1).
 - P-server-9: starting a second time on the same port returns `alreadyRunning` instead of crashing.
-- P-server-10: if another program holds the port, `start` fails with the S1 sentence naming the port.
+- P-server-10: if another program holds the port, `start` fails with the S1 sentence.
 - P-server-11: with `open: true`, `start` calls the given opener exactly once with `http://localhost:<port>`, both when it starts listening and when it finds itself already running; an opener that throws doesn't stop the server. With `open: false` it is never called.
 - P-server-12: the returned `url` uses `localhost`, never `127.0.0.1`.
 
@@ -55,7 +57,7 @@ For: double-click start on Windows.
 - 3. Run `node server.js --open`; if it exits with an error, `pause` so the message stays readable.
 Promises:
 - P-bat-1: every line ends in CRLF.
-- P-bat-2: it contains the three S12 messages exactly.
+- P-bat-2: it contains the two S12 messages exactly (the old-Node one with `node -v` output in place of `<output of node -v>`).
 - P-bat-3: it never runs `npm install`.
 - P-bat-4: it runs `node server.js --open`, and exits after the pause in both the missing-Node and old-Node branches.
 
@@ -130,11 +132,11 @@ For: turns one provider's events into text pieces and a final outcome.
 Signatures: `newState() → state`; `readEvent(provider, event, state) → { text?: string, error?: object, done?: true }` where `error` is the provider's raw in-stream error payload (the caller turns it into a callError with `errors.streamError`); `finish(provider, state) → { status, stopReason, servedModel, usage, warning, errorKind? }` with `usage` per the S3 usage table.
 - 1. Parse `data` as JSON (ignore events that aren't JSON, except `[DONE]`).
 - 2. Per the S3 stream table: return visible text; skip hidden thinking; record usage, served model and stop reason in state; mark `ended` when the provider's end marker arrives.
-- 3. `finish`: if not `ended` → status `error`, errorKind `stream_broken`. Else map the stop reason with the S3 stop table to complete / cut_off / blocked; unknown reasons → cut_off with a warning naming the raw reason. Warnings are the plain sentences in step 6's message list (below).
+- 3. `finish`: if not `ended` → status `error`, errorKind `stream_broken`. (A Gemini chunk with `promptFeedback.blockReason` and no candidates counts as ended.) Else map the stop reason with the S3 stop table to complete / cut_off / blocked; unknown reasons → cut_off with a warning naming the raw reason. Warnings are the plain sentences in step 6's message list (below).
 - 4. In-stream errors (Anthropic `error` event, OpenAI `response.failed` / `error`, Gemini `error`, xAI `error`) → `{ error: <that event's JSON> }`.
 - 5. Warnings are the cut-off / blocked / unknown-stop rows of the message table: message and action joined with one space.
 Promises:
-- P-stream-1: for every fixture in `contracts/fixtures/streams.json`, the joined text and the final status (and errorKind) equal the index.
+- P-stream-1: for every fixture in `contracts/fixtures/streams.json`, the joined text equals the index. For fixtures whose expected status is not `error`, `finish` gives that status. For `*.broken`, `finish` gives status `error` with errorKind `stream_broken`. For the two mid-stream error fixtures (`anthropic.midstream_error`, `openai.failed`), `readEvent` returns `{ error }` with the provider's error payload (the kinds are proved by P-errors-7 and P-caller-13).
 - P-stream-2: "SECRET THINKING" never appears in any text from any fixture.
 - P-stream-3: usage for each `*.complete` fixture equals the `usage` given for it in `streams.json` (computed per the S3 usage table).
 - P-stream-4: every cut_off and blocked outcome has a non-empty warning; complete has `warning: null`.
@@ -171,10 +173,10 @@ Promises:
 
 ### `public/js/caller.js` (S2)
 For: the only door to the outside. Runs calls with limits, retries and Stop.
-Signature: `createCaller({ fetch, sleep, now, setTimer, clearTimer, getConcurrency, idleMs = 180000 }) → { call(request, onEvent) → Promise<callResult>, stop(callId), stopAll(), listModels({provider, key}) → Promise<listModelsResult>, running() → number }`. `request` is an S2 callRequest; `onEvent` gets S2 callEvents.
+Signature: `createCaller({ fetch, sleep, now, setTimer, clearTimer, getConcurrency, idleMs = 180000, firstTextMs = 600000 }) → { call(request, onEvent) → Promise<callResult>, stop(callId), stopAll(), listModels({provider, key}) → Promise<listModelsResult>, running() → number }`. `request` is an S2 callRequest; `onEvent` gets S2 callEvents.
 - 1. `call`: emit `queued`; wait for a free slot for that provider (`getConcurrency(provider)`, default 2); emit `started`.
 - 2. `fetch(buildRequest(...))` with an AbortController. Not ok → `classifyError(provider, status, bodyText, {key, model})`; fetch rejects → `networkError`.
-- 3. Read with `readSSE` + `readEvent`, emitting `text` events and adding them up; on `{error}` stop reading and use `streamError`. If no bytes arrive for `idleMs`, abort and finish as `makeError(provider, 'stream_broken', …)`.
+- 3. Read with `readSSE` + `readEvent`, emitting `text` events and adding them up; on `{error}` stop reading and use `streamError`. Before the first text piece the call may wait up to `firstTextMs` (default 600000, 10 minutes, because reasoning models can think silently); after the first text piece, no bytes for `idleMs` (default 180000) ends it. Either limit aborts and finishes as `makeError(provider, 'stream_broken', …)`.
 - 4. Result: from `finish`, or the error. If the error is retryable and no text has arrived, emit `retrying` and try again after `retry-after` seconds (if sent, at most 60) or 3 s then 10 s, up to 2 retries.
 - 5. `stop(callId)`: abort; the call resolves within 1 s as `stopped` with its text so far. A queued call that is stopped never starts.
 - 6. Always free the slot (also after errors), so the next queued call starts.
@@ -188,7 +190,8 @@ Promises:
 - P-caller-6: `stop` resolves the call as `stopped` within 1 s with the text so far; stopping a queued call means fetch is never called for it.
 - P-caller-7: a thrown error inside one call (bad JSON, fetch rejection) never stops other calls, and the slot is freed.
 - P-caller-8: every `fetch` goes to the host of the request's own provider (`PROVIDERS[request.provider].host`), and the key appears only in that provider's auth header (checked over every test call).
-- P-caller-11: a stream that sends nothing for `idleMs` ends as error `stream_broken` with the text so far, and frees its slot.
+- P-caller-11: after text has started, a stream that sends nothing for `idleMs` ends as error `stream_broken` with the text so far, and frees its slot; before any text, it is allowed up to `firstTextMs`.
+- P-caller-13: the two mid-stream error fixtures end as status `error` with kinds overloaded (Anthropic) and server (OpenAI), status 0, keeping the text so far.
 - P-caller-12: an error result's `error` carries the request's model in its message where the message table uses `<model>`.
 - P-caller-9: `listModels` returns sorted ids on success and a callError on a 401 fixture.
 - P-caller-10: the caller never calls `fetch` unless `call` or `listModels` was called (no calls on create).
@@ -278,16 +281,18 @@ Promises:
 ## Saving (S4, S5)
 
 ### `public/js/store/workspace.js` (S4)
-Signature: `openWorkspace(indexedDB, { persist } = {}) → Promise<{ get(id), put(record), remove(id), all(kind), clear(), recoverInterrupted() }>`. `persist` is `navigator.storage.persist` when available; it is called once on open (asks the browser not to clear the data), and its answer is ignored.
+Signature: `openWorkspace(indexedDB, { persist } = {}) → Promise<{ get(id), put(record), remove(id), all(kind?), clear(), close(), recoverInterrupted() }>`. `all()` with no kind returns every record (used for backups). `persist` is `navigator.storage.persist` when available; it is called once on open (asks the browser not to clear the data), and its answer is ignored.
 - 1. Open database `write-me-or-fight-me` version 1 with store `records` (keyPath `id`) and index `kind`.
 - 2. `put`: reject a record that contains a property named `key`, `apiKey` or `keys` anywhere; otherwise store a structured clone.
-- 3. `recoverInterrupted`: in every session, change runs left `queued`/`running` to `stopped` with warning "Closed while running", keeping their text.
+- 3. `recoverInterrupted`: in every session and in the prompt record's `improvements`, change runs left `queued`/`running` to `stopped` with warning "Closed while running", keeping their text.
 - 4. If IndexedDB can't open, reject with the plain sentence "The browser won't let this page save. Turn off private browsing or allow site data, then reload." (shown by the app; never silently runs without saving).
 Promises:
 - P-workspace-1: a record put, then the database closed and reopened, comes back equal.
 - P-workspace-2: `all("session")` returns only sessions.
 - P-workspace-3: a record containing a `key` property anywhere is rejected and nothing is stored.
-- P-workspace-4: `recoverInterrupted` turns running and queued runs into stopped with the warning and keeps their text; other runs are untouched.
+- P-workspace-4: `recoverInterrupted` turns running and queued runs (in sessions and in prompt improvements) into stopped with the warning and keeps their text; other runs are untouched.
+- P-workspace-8: `all()` with no kind returns every record; after `close()` a new `openWorkspace` sees the same data.
+- P-workspace-9: when `put` fails (e.g. storage full) it rejects with an error whose message is "Couldn't save: <browser's reason>."
 - P-workspace-5: when opening fails, the error is the plain sentence.
 - P-workspace-6: `all("canon")` returns docs sorted by `order`, then `addedAt`.
 - P-workspace-7: `persist` is called once when given, and opening works when it is missing or throws.
@@ -355,8 +360,9 @@ Promises:
 ### `public/js/session.js`
 For: pure changes to a session object, so the screens stay simple.
 Signatures: `newSession(prompt, now) → session`; `newRun(provider, model, now, canonSent) → run`; `addModelDraft(session, run) → {session, draft}`; `addOwnDraft(session, text) → {session, draft}`; `addRevision(session, fromDraftId, usedIds, run) → {session, draft}`; `removeDraft(session, draftId) → session`; `addCritique(session, draftId, run)`, `addCheck(session, draftId, check, run)`, `addCompare(session, draftIds, blind, run)` → session; `findRun(session, runId) → run | null`; `updateRun(session, runId, event, now) → session`; `setCheckParsed(session, runId, parsed, located) → session`; `applyRunEvent(run, event) → run`; `feedbackFor(session, usedIds) → feedback[]`.
+- 0. `newSession`: title = first 60 characters of the prompt with line breaks turned into spaces, or "Untitled session" if empty.
 - 1. New drafts get `labelFor(session.nextLabelIndex)`, then `nextLabelIndex` goes up by one (labels are never reused, even after `removeDraft`).
-- 2. `applyRunEvent`: queued → status queued; started → running; text appends; retrying keeps status running and sets warning "Retrying: <error.message>"; done copies exactly `status, text, usage, stopReason, servedModel, ms, warning` and `error` when present (nothing else).
+- 2. `applyRunEvent`: queued → status queued; started → running; text appends; retrying keeps status running and sets warning "Retrying: <event.result.message>"; done copies exactly `status, text, usage, stopReason, servedModel, ms, warning` and `error` when present (nothing else).
 - 3. `updateRun` finds the run anywhere in the session (a draft's run, critiques, checks' runs, compares) by id, applies the event, and for a draft's run sets `draft.text = run.text`; updates `updatedAt`.
 - 3b. `feedbackFor`: for each used id in order: a critique run → `{source: "Critique by <Label> (<model>)", text}`; a check result → `{source: "Check: <name> (<Label>)", text}` where text is one block per finding "Quote: … / Problem: … / Fix: …", leaving out findings whose quote was not found in the draft (an empty quote is kept, written as "Quote: (about something missing)").
 - 4. Never changes a draft's text once complete; a revision is always a new draft with `revisedFrom`.
@@ -371,22 +377,25 @@ Promises:
 - P-session-8: `removeDraft` removes the draft and its results; the next draft still gets a new label.
 
 ### `public/js/actions.js`
-For: what each Studio button does, start to finish: build the task, call the models, save as results arrive. It is the only owner of the open session and the prompt record while the app runs, so parallel runs never overwrite each other.
-Signature: `createActions({ caller, keys, workspace, getSettings, now, onChange }) → { load(), state(), setPrompt(text), setOwnDraftBox(text), openSession(id), improve(providers), usePrompt(runId), undoPrompt(), draft(providers, { newSession }), ownDraft(text), critique(draftIds, providers), compare(draftIds, providers, blind), check(draftIds, checkIds, providers), revise(draftId, usedIds, provider), removeDraft(draftId), rerun(runId), stop(runId), stopAll() }`.
-- `getSettings()` is read at the moment each call starts, so a model or limit changed in Settings is used by the next call (F3).
-- `state()` → `{ prompt: promptDraft record, session: open session or null }`. `load()` reads both from the workspace (`settings.studio.openSessionId`).
-- Every action returns `{ ok: true }` or `{ ok: false, error: "<plain sentence>" }` and never throws.
+For: what each Studio and Sessions button does, start to finish: build the task, call the models, save as results arrive. It is the only writer of session records and the prompt record while the app runs, so parallel runs never overwrite each other.
+Signature: `createActions({ caller, keys, workspace, getSettings, updateSettings, now, onChange, onSave }) → { load(), reload(), state(), setPrompt(text), setOwnDraftBox(text), openSession(id), renameSession(id, title), deleteSession(id), improve(providers), usePrompt(runId), undoPrompt(), draft(providers, { newSession }), ownDraft(text), critique(draftIds, providers), compare(draftIds, providers, blind), check(draftIds, checkIds, providers), revise(draftId, usedIds, provider), removeDraft(draftId), rerun(runId), stop(runId), stopAll() }`.
+- `getSettings()` returns the current settings record and is read at the moment each call starts, so a model or limit changed in Settings is used by the next call (F3). `updateSettings(fn)` is the single way settings are changed (owned by app.js); actions uses it only to set `studio.openSessionId`.
+- `onChange({ runIds, recordIds })` is called after each change, at most once per animation frame per batch, naming the runs and records that changed. `onSave(state)` is called with `"saving"`, `"saved"`, or `{ error: "<sentence>" }`.
+- `state()` → `{ prompt: promptDraft record, session: open session or null, sessions: [{ id, title, createdAt, drafts: count }] }`.
+- `load()` reads the prompt record, the session list and the open session. `reload()` drops everything held in memory (after stopping nothing: it refuses with "Stop the running calls first." while any run is live) and calls `load()`; used after a restore.
+- Every action returns `{ ok: true }` or `{ ok: false, error: "<sentence from the actions table below>" }` and never throws.
 Steps:
-- 1. Check every chosen provider has a key; if not, start nothing and return `{ok:false, error:"Add a <Label> key in Settings first."}` naming the first missing one. Nothing chosen → `"Pick at least one model first."`
+- 1. Check the inputs (actions table below); check every chosen provider has a key; if anything is missing, start nothing and return the sentence.
 - 2. Load the active canon docs (sorted as S4 says); `formatCanon`; record `canonSent` on each run.
-- 3. Add the runs to the session (or the prompt record for improve) and save, then start all calls at once through `caller.call`, each with the provider's settings from `getSettings()` and `callId` = run id.
-- 4. On each event: `session.updateRun`, save at most every 500 ms per session and always on `done`, call `onChange`. Saves are queued one at a time per record, so the last state always wins.
-- 5. `draft(providers, {newSession})`: with `newSession` true (the Generate drafts button) a new session is made from the prompt box, saved, and set as `settings.studio.openSessionId`; with false (More drafts) the drafts are added to the open session using its own prompt.
-- 6. `improve`: results go in the prompt record's `improvements` (replacing earlier ones). `usePrompt(runId)` saves the old text in `previous` and puts the result in the box; `undoPrompt` puts `previous` back.
+- 3. Add the runs to their session (or the prompt record for improve) and save, then start all calls at once through `caller.call`, each with the provider's settings from `getSettings()` and `callId` = run id.
+- 4. Keep every session that has a live run in memory in a map (session id → session), not just the open one. Each event goes to the session that owns its run (`session.updateRun`), even if another session is open now. Save at most every 500 ms per record and always on `done`; saves of one record are queued one at a time so the newest state always wins. A failed save calls `onSave({ error })` with the save-failure sentence, and the next change tries again.
+- 5. `draft(providers, {newSession})`: with `newSession` true (Generate drafts) a new session is made from the prompt box, saved, and set as open with `updateSettings`; with false (More drafts) the drafts are added to the open session using its own prompt.
+- 6. `improve`: results replace the prompt record's `improvements`. `rerun` of an improvement adds a new one beside it. `usePrompt(runId)` saves the old text in `previous` and puts the result in the box; `undoPrompt` puts `previous` back.
 - 7. Check runs: on done, `readFindings`, then `locateQuote` for each finding, saved with `setCheckParsed`.
 - 8. `revise`: a model draft is revised by its own provider and model; my own draft by the provider passed in. The feedback is `feedbackFor(session, usedIds)`.
-- 9. `rerun(runId)`: runs the same task again as a new run placed next to the old one (a draft gets a new column with a new label and the same author; a critique, check, compare or improvement is added beside the old one). The old run is never changed (F15, failure 5).
-- 10. `stop(runId)` / `stopAll()` pass to the caller; works for every kind of run.
+- 9. `rerun(runId)`: runs the same task again as a new run placed next to the old one (a draft gets a new column with a new label and the same author; a critique, check, compare or improvement is added beside the old one). The old run is never changed.
+- 10. `stop(runId)` / `stopAll()` pass to the caller; they work for every kind of run.
+- 11. `renameSession` and `deleteSession` change the in-memory copy (if held) and the saved record together; deleting a session with live runs stops them first.
 Promises:
 - P-actions-1: drafting with 4 providers starts 4 calls without waiting for any to finish, and one provider failing still leaves the other three complete.
 - P-actions-2: every call gets the full canon block of the active docs, in S4 order, and the run records which docs went with their sizes.
@@ -402,6 +411,11 @@ Promises:
 - P-actions-12: `stop` works on a running critique, check, compare and improvement, not only drafts.
 - P-actions-13: Generate drafts makes a new session and sets it as open; More drafts adds to the open one with new labels.
 - P-actions-14: usePrompt then undoPrompt restores the exact old prompt text.
+- P-actions-15: start drafts in session 1, then Generate drafts again (session 2 opens) before session 1's runs finish: session 1 still gets all its final texts, saved.
+- P-actions-16: renaming or deleting a session that holds live runs is not undone by later run events.
+- P-actions-17: each input problem in the actions table returns its sentence and starts no calls.
+- P-actions-18: a failing save calls `onSave({ error })` with the save-failure sentence, and a later successful save calls `onSave("saved")`.
+- P-actions-19: `onChange` names the ids of the runs that changed.
 
 ---
 
@@ -434,12 +448,13 @@ Promises:
 - P-dom-3: `testid: "x"` sets `data-testid="x"`.
 
 ### `public/js/ui/settings.js`, `canon.js`, `checks.js`, `sessions.js`, `studio.js`
-For: one screen each. Each exports `render(container, ctx)` where `ctx = { actions, caller, keys, workspace, getSettings, saveSettings(settings), go(view) }`, and re-renders only its own container. Labels and `data-testid`s are exactly those in `06b-ui-contract.md`.
+For: one screen each. Each exports `render(container, ctx)` where `ctx = { actions, caller, keys, workspace, getSettings, updateSettings(fn), go(view) }`, and re-renders only its own container. The studio also exports `update(changedRunIds)`, which redraws only those runs' parts. Labels and `data-testid`s are exactly those in `06b-ui-contract.md`. Sessions are renamed and deleted only through `actions`; settings are changed only through `updateSettings`; after a restore the settings screen calls `actions.reload()`.
+Saving while typing: the prompt box, own-draft box, check name and instructions, canon name and canon text while editing, and every settings field are saved within 1 second of the last keystroke (no Save button needed; the canon editor's button is "Done" and closes it). Leaving a screen saves anything pending first.
 - settings: per provider: key box (shows `…1234` once saved), Test key (calls `caller.listModels`, shows "Key works: N models" or the error message and action), model picker filled from the list with free typing allowed, effort, temperature (hidden for Claude), max length, calls at once; "Remember keys on this computer"; Backup and Restore buttons.
 - canon: drop zone and file picker (several files), list of docs with on/off, rename, view/edit text, delete with confirm; shows chars and words and the reader's note; total size of active canon.
 - checks: list, New, edit name and instructions, Copy, Delete with confirm, Restore starter checks, Import and Export.
 - sessions: list newest first with title, date and draft count; Open; Rename; Delete with confirm; Export Markdown.
-- studio: prompt box (saved as you type), Improve with chips per provider and "Use this prompt" / Undo; Generate drafts and More drafts with provider chips; draft columns (label, author, model, status, words, time, tokens, "Canon sent: N documents, X characters", warning in plain words, Stop, Run again, Delete); Add my own draft (box saved as you type); Critique / Compare (blind toggle) / Run checks with check picker; every critique, check, compare and improvement shows its own status, Stop and Run again; findings list per draft with severity, quote, problem, fix, and a "not found in draft" or "about something missing" tag; clicking a found finding highlights it in the draft (`<mark>` placed with S9 positions over plain text); Revise from selected whole critiques and check results.
+- studio: prompt box, Improve with chips per provider and "Use this prompt" / Undo; Generate drafts and More drafts with provider chips; draft columns (label, author, model, status, words, time, tokens, "Canon sent: N documents, X characters", warning in plain words, Stop, Run again, Delete); Add my own draft (box saved as you type); Critique / Compare (blind toggle) / Run checks with check picker; every critique, check, compare and improvement shows its own status, Stop and Run again; findings list per draft with severity, quote, problem, fix, and a "not found in draft" or "about something missing" tag; clicking a found finding highlights it in the draft (`<mark>` placed with S9 positions over plain text); Revise from selected whole critiques and check results.
 - While runs stream, the studio redraws at most once per animation frame and only the columns whose runs changed; it never rebuilds the prompt box or the own-draft box while someone is typing in them.
 Steps (all screens): 1. read state; 2. build with `h()`; 3. wire buttons to `actions` / `workspace` / `keys`; 4. on change, save and re-render the screen.
 Promises (proved in the e2e test, step 10):
@@ -456,7 +471,7 @@ Promises (proved in the e2e test, step 10):
 - P-ui-11: checks show verdict, findings, and "not found in draft" where it applies; clicking a found finding highlights exactly that passage.
 - P-ui-12: my own draft can be critiqued, checked and revised.
 - P-ui-13: Revise adds a new column; the original is unchanged.
-- P-ui-14: after reload, the prompt, canon, checks, sessions and all results are back; a run that was streaming shows "Closed while running".
+- P-ui-14: after reload, the prompt, improvements, own-draft box, canon (including an edit typed less than a second before leaving the screen), checks (including an edit with no button pressed), settings, sessions and all results are back; a run that was streaming shows "Closed while running".
 - P-ui-15: Backup, then clear, then Restore gives back everything, and the backup file contains no key.
 - P-ui-16: no request leaves the page except to the four provider hosts and the local server, and only after a button press (network log checked over the whole e2e run).
 - P-ui-17: every error shown has a "what to do" sentence.
@@ -464,27 +479,36 @@ Promises (proved in the e2e test, step 10):
 - P-ui-21: text typed in the own-draft box survives four drafts streaming and a reload.
 - P-ui-22: Run again and Stop exist on critiques, checks, compares and improvements, and work.
 - P-ui-23: Revise on my own draft asks which model to use.
+- P-ui-24: opening the app in a second tab shows "Already open in another tab. Close this tab and use the other one." and does nothing else (no saving, no calls).
+- P-ui-25: when saving fails, `save-status` shows the save-failure sentence.
+- P-ui-26: Backup, clear, Restore gives six starter checks, not twelve.
 - P-ui-18: checks screen: create, edit, copy, delete, import, export, restore starters all work and persist.
 - P-ui-19: sessions screen: open, rename, delete, export Markdown.
 
 ### `public/js/app.js`
-For: starts the app and switches screens.
-- 1. Open the workspace with `navigator.storage.persist` (show the plain error full-screen if it fails), run `recoverInterrupted`, load settings (create defaults and the six starter checks on first run).
-- 2. Create keys store, caller (with `window.fetch`), actions.
-- 3. Route by `location.hash` (`#studio`, `#canon`, …), defaulting per P-ui-1; render the screen; show "Saved" / "Saving…" in the status line.
-Promises: covered by P-ui-1, P-ui-14, P-ui-16.
+For: starts the app, owns the settings record, and switches screens.
+- 1. Ask for the lock: `navigator.locks.request("write-me-or-fight-me", { ifAvailable: true }, cb)`. If not granted, show `fatal` with "Already open in another tab. Close this tab and use the other one." and stop. Otherwise everything below runs inside the lock (held until the tab closes).
+- 2. `openWorkspace(indexedDB, { persist: () => navigator.storage.persist() })` (show `fatal` with the plain error if it fails), then `recoverInterrupted()`.
+- 3. First run (no settings record): create default settings (registry defaults, maxTokens 32000, concurrency 2, all four providers chosen everywhere, blindCompare true), the empty prompt record, and the six starter checks with fixed ids `starter-<starterId>` (so a restore never doubles them; "Restore starter checks" puts back missing ones with the same ids).
+- 4. Settings owner: hold the settings record in memory; `getSettings()` returns it; `updateSettings(fn)` applies `fn` to a copy, keeps it, and saves it (queued like actions' saves).
+- 5. Create `keys = createKeyStore({ local: localStorage, session: sessionStorage })`; `caller = createCaller({ fetch: (...a) => window.fetch(...a), sleep: (ms) => new Promise(r => setTimeout(r, ms)), now: () => Date.now(), setTimer: (f, ms) => setTimeout(f, ms), clearTimer: (t) => clearTimeout(t), getConcurrency: (p) => getSettings().providers[p].concurrency })`; `actions = createActions({ caller, keys, workspace, getSettings, updateSettings, now: () => new Date().toISOString(), onChange, onSave })`, then `actions.load()`.
+- 6. Route by `location.hash` (`#studio`, `#canon`, `#checks`, `#sessions`, `#settings`), defaulting per P-ui-1; render the screen into `view`. `onChange` calls the studio's `update(runIds)` when the studio is showing; `onSave` sets `save-status`.
+Promises: covered by P-ui-1, P-ui-14, P-ui-16, P-ui-24, P-ui-25, P-ui-26.
 
 ---
 
 ## Tests (step 10 writes these; the builders never see them)
 
 - `tests/unit/*.test.js`: one file per logic file above, using `node:test`. Fakes for fetch, storage, IndexedDB (a small in-memory one in `tests/helpers/fake-idb.js`), clock and sleep.
-- `tests/e2e/run.mjs`: starts `server.js` on a spare port, opens Chromium with Playwright, answers every provider host with `page.route` using the `contracts/fixtures/` streams, and walks P-ui-1 to P-ui-19. Saves screenshots to `test-output/`.
+- `tests/e2e/run.mjs`: starts `server.js` on a spare port, opens Chromium with Playwright, answers every provider host with `page.route` using the `contracts/fixtures/` streams, and walks P-ui-1 to P-ui-26. Saves screenshots to `test-output/`. Playwright is loaded with `createRequire(import.meta.url)("playwright")`; if it can't be found, it prints "The end-to-end test needs Playwright (npm i -g playwright)." and exits 1.
+- The promises for `ui/dom.js` (P-dom-*) and the screens need a real browser, so they are tested inside the e2e run (dom.js is loaded into the page and checked there). Files 27 to 32 are therefore proved together when `app.js` (33) is built; until then their tests count as "not run yet", not as passing.
 - `tests/helpers/schema.js`: a small JSON Schema checker covering the keywords the contracts use (no package), so tests can say "matches S4".
 
 ## Messages (the plain words, in one place)
 
-Written into `errors.js` and `stream.js` exactly:
+Each file uses these sentences exactly.
+
+### Call errors and warnings (`errors.js`, `stream.js`)
 
 | When | Message | Action |
 | --- | --- | --- |
@@ -502,3 +526,37 @@ Written into `errors.js` and `stream.js` exactly:
 | cut_off warning | "Cut off: this hit the length limit, so it isn't finished." | "Raise 'max length' in Settings and run again." |
 | blocked warning | "<Label> stopped early for a safety or policy reason (<reason>)." | "Rephrase the request, or try another model." |
 | unknown stop warning | "<Label> stopped for an unusual reason (<reason>), so this may not be finished." | "Run again, or try another model." |
+
+### Canon reading (`canon-reader.js`, `docx.js`)
+
+| When | Sentence |
+| --- | --- |
+| .pdf | "<file> is a PDF, which can't be read. Save it as .docx or .txt and upload that." |
+| .doc | "<file> is an old Word file (.doc). Open it in Word, save it as .docx, and upload that." |
+| other type | "<file> isn't a file type the app can read. Use .md, .txt or .docx." |
+| empty | "<file> has no text in it." |
+| not UTF-8 | "<file> isn't saved as UTF-8 text. Open it, save it as UTF-8, and upload it again." |
+| damaged .docx | "<file> looks damaged and couldn't be opened as a Word file." |
+| note, joined with a space in this order, only the parts that apply | "Tracked deletions were left out." "Comments were left out." "Headers and footers were left out." "Automatic list numbers were left out (the list text is kept)." "Footnotes were moved to the end." "Endnotes were moved to the end." |
+
+### Actions (`actions.js`)
+
+| When | Sentence |
+| --- | --- |
+| no provider chosen | "Pick at least one model first." |
+| missing key | "Add a <Label> key in Settings first." (first missing provider) |
+| empty prompt for Generate drafts or Improve | "Write a scene request first." |
+| More drafts, own draft, critique, compare, check or revise with no session open | "Generate drafts or open a session first." |
+| own draft empty | "The draft is empty." |
+| nothing selected for critique or checks | "Pick at least one draft first." |
+| compare with fewer than 2 drafts | "Pick at least two drafts to compare." |
+| checks with no check picked | "Pick at least one check first." |
+| revise with nothing picked | "Pick at least one critique or check result to revise from." |
+| reload while runs are live | "Stop the running calls first." |
+| save failed (`onSave`) | "Couldn't save: <reason>. Your latest changes aren't saved yet. Free up disk space, or download a backup from Settings." |
+
+### App (`app.js`)
+
+| When | Sentence |
+| --- | --- |
+| second tab | "Already open in another tab. Close this tab and use the other one." |
