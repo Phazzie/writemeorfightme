@@ -76,6 +76,8 @@ test('P-stream-4: every cut_off and blocked outcome has a non-empty warning; com
     'xai.cut_off': CUT_OFF,
     'anthropic.refusal': blocked('anthropic', 'refusal'),
     'openai.content_filter': blocked('openai', 'content_filter'),
+    // stream.js Details: <reason> is "refusal" for OpenAI refusal text.
+    'openai.refusal': blocked('openai', 'refusal'),
     'gemini.safety': blocked('gemini', 'SAFETY'),
     'gemini.prompt_blocked': blocked('gemini', 'PROHIBITED_CONTENT'),
     'xai.content_filter': blocked('xai', 'content_filter'),
@@ -91,12 +93,8 @@ test('P-stream-4: every cut_off and blocked outcome has a non-empty warning; com
     } else {
       assert.equal(typeof f.warning, 'string', `${name} warning`);
       assert.ok(f.warning.length > 0, `${name} warning`);
-      if (exact[name]) assert.equal(f.warning, exact[name], `${name} warning wording`);
-      else {
-        // openai.refusal: the reason in brackets is not named by the plan.
-        assert.ok(f.warning.startsWith('OpenAI stopped early for a safety or policy reason ('), `${name}: ${f.warning}`);
-        assert.ok(f.warning.endsWith('). Rephrase the request, or try another model.'), `${name}: ${f.warning}`);
-      }
+      assert.ok(exact[name], `${name} has an exact warning to check`);
+      assert.equal(f.warning, exact[name], `${name} warning wording`);
     }
     seen++;
   }

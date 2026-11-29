@@ -58,6 +58,19 @@ test('P-server-3: GET /api/ping returns {"ok":true,"app":"write-me-or-fight-me",
   const res = await rawRequest({ port, path: '/api/ping' });
   assert.equal(res.status, 200);
   assert.deepEqual(JSON.parse(res.body), { ok: true, app: 'write-me-or-fight-me', version: '0.1.0' });
+
+  // createServer answers with the version it is given (start reads it from package.json).
+  assert.equal(typeof server.createServer, 'function', 'server.js must export createServer');
+  const own = server.createServer({ root: PUBLIC, version: '9.9.9' });
+  t.after(() => closeServer(own));
+  const ownPort = await getFreePort();
+  await new Promise((resolve, reject) => {
+    own.once('error', reject);
+    own.listen(ownPort, '127.0.0.1', resolve);
+  });
+  const res2 = await rawRequest({ port: ownPort, path: '/api/ping' });
+  assert.equal(res2.status, 200);
+  assert.deepEqual(JSON.parse(res2.body), { ok: true, app: 'write-me-or-fight-me', version: '9.9.9' });
 });
 
 test('P-server-4: path escapes return 404 and never the file', T, async (t) => {
@@ -141,11 +154,8 @@ test('P-server-10: if another program holds the port, start fails with the S1 se
     }
     if (result && result.server) await closeServer(result.server);
     assert.ok(error, `start should fail when another program holds port ${port}, got ${JSON.stringify(result && { alreadyRunning: result.alreadyRunning, url: result.url })}`);
-    // S1 writes the sentence with the real port 5177; with a test port either number is accepted.
-    assert.ok(
-      error.message === PORT_SENTENCE(port) || error.message === PORT_SENTENCE(5177),
-      `message was: ${error.message}`,
-    );
+    // server.js Details: the sentence uses the actual port number in place of 5177.
+    assert.equal(error.message, PORT_SENTENCE(port));
   }
 });
 

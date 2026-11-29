@@ -190,3 +190,40 @@ test('P-request-9: buildListRequest gives the S3 list URLs and auth headers', ()
     assert.deepEqual(headersObject(r.headers), listHeaders(p, KEYS[p]), `${p} headers`);
   }
 });
+
+test('P-request-10: each body puts the user text, the length limit (= maxTokens) and the streaming fields exactly where the S3 Requests table says', () => {
+  const USER = 'Write the gift-card scene.\n\n"Two hundred," Immanuel said — {not json} \\ end';
+  for (const over of [{}, { canon: '' }, { canon: '', system: '' }, { effort: 'low', temperature: 0.3 }]) {
+    const at = (p) => body(buildRequest(req(p, { user: USER, maxTokens: 12345, ...(p === 'anthropic' ? { ...over, temperature: null } : over) })));
+    const why = (p) => `${p} with ${JSON.stringify(over)}`;
+
+    const a = at('anthropic');
+    assert.ok(Array.isArray(a.messages) && a.messages.length >= 1, why('anthropic'));
+    assert.equal(a.messages[0].role, 'user', why('anthropic'));
+    assert.equal(a.messages[0].content, USER, why('anthropic'));
+    assert.equal(a.max_tokens, 12345, why('anthropic'));
+    assert.equal(a.stream, true, why('anthropic'));
+
+    const o = at('openai');
+    assert.equal(o.input, USER, why('openai'));
+    assert.equal(o.max_output_tokens, 12345, why('openai'));
+    assert.equal(o.stream, true, why('openai'));
+    assert.equal(o.store, false, why('openai'));
+
+    const g = at('gemini');
+    assert.ok(Array.isArray(g.contents) && g.contents.length >= 1, why('gemini'));
+    assert.equal(g.contents[0].role, 'user', why('gemini'));
+    assert.equal(g.contents[0].parts[0].text, USER, why('gemini'));
+    assert.equal(g.generationConfig?.maxOutputTokens, 12345, why('gemini'));
+    assert.ok(!hasKeyDeep(g, 'stream'), `${why('gemini')}: no stream field in the body (alt=sse is in the URL)`);
+
+    const x = at('xai');
+    assert.ok(Array.isArray(x.messages) && x.messages.length >= 1, why('xai'));
+    const last = x.messages[x.messages.length - 1];
+    assert.equal(last.role, 'user', why('xai'));
+    assert.equal(last.content, USER, why('xai'));
+    assert.equal(x.max_tokens, 12345, why('xai'));
+    assert.equal(x.stream, true, why('xai'));
+    assert.deepEqual(x.stream_options, { include_usage: true }, why('xai'));
+  }
+});

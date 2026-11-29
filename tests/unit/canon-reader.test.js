@@ -75,11 +75,16 @@ test('P-reader-3: .pdf, .doc, other types, empty, non-UTF-8 and damaged .docx fi
 });
 
 test('P-reader-4: a 5 MB file comes back whole (length checked)', async () => {
-  const line = 'The gift card was worth two hundred dollars, and Death counted it twice. — café\n';
-  const big = line.repeat(Math.ceil((5 * 1024 * 1024) / line.length));
-  const out = await readCanonFile(new File([enc(big)], 'huge.md'));
+  // Saved with a BOM and CRLF line endings: the BOM is removed and each CRLF becomes \n, nothing else.
+  const line = 'The gift card was worth two hundred dollars, and Death counted it twice. — café';
+  const n = Math.ceil((5 * 1024 * 1024) / (line.length + 2));
+  const onDisk = '\uFEFF' + (line + '\r\n').repeat(n);
+  const expected = (line + '\n').repeat(n);
+  assert.ok(enc(onDisk).length >= 5 * 1024 * 1024, 'the file is at least 5 MB');
+  const out = await readCanonFile(new File([enc(onDisk)], 'huge.md'));
   assert.equal(out.ok, true);
-  assert.equal(out.text.length, big.length);
-  assert.equal(out.text, big);
-  assert.equal(out.chars, big.length);
+  assert.equal(out.text.length, onDisk.length - 1 - n, 'one character less for the BOM and one less per line ending');
+  assert.equal(out.text.length, expected.length);
+  assert.equal(out.text, expected);
+  assert.equal(out.chars, expected.length);
 });

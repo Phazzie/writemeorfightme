@@ -110,7 +110,7 @@ The end-to-end test finds things only by these `data-testid`s and labels. Builde
 | `findings-unreadable-<id>` | shown when S8 gave ok:false | the S8 sentence, then the raw reply |
 | `stop-all` | button, while anything runs | "Stop all" |
 
-### Run (every draft, improvement, critique, compare and check result has these, prefixed by its own testid `X`)
+### Run (every draft, improvement, critique, compare and check result has these, prefixed by its own testid `X`, and all of them are inside the element whose testid is `X`)
 
 | testid | What | Label / content |
 | --- | --- | --- |

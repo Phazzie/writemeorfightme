@@ -3,9 +3,13 @@ import assert from 'node:assert/strict';
 import { readDocx } from '../../public/js/docx.js';
 import { makeDocx, makeZip, documentXml, p, run, partXml, notesXml, separatorNotes } from '../helpers/docx-maker.js';
 
-// The plan says each paragraph becomes one line; it doesn't say whether the text ends with a line break,
-// so a single trailing "\n" is allowed and nothing else.
-const body = (text) => text.replace(/\n$/, '');
+// Each paragraph becomes one line, and the text has no trailing newline (docx.js Details),
+// so body checks compare the whole text exactly.
+const body = (text) => {
+  assert.equal(typeof text, 'string');
+  assert.ok(!text.endsWith('\n'), `the text has no trailing newline: ${JSON.stringify(text.slice(-20))}`);
+  return text;
+};
 const count = (hay, needle) => hay.split(needle).length - 1;
 const NOTE = {
   del: 'Tracked deletions were left out.',
@@ -109,13 +113,18 @@ test('P-docx-5: a text box stored as mc:Choice + mc:Fallback appears once', asyn
   assert.ok(out.text.indexOf('Inside the box.') < out.text.indexOf('After the box.'));
 });
 
-test('P-docx-6: footnote text appears after --- Footnotes ---, and the note says so; a file with headers or numbered lists gets a note naming them', async () => {
+const commentsXml = (text) =>
+  partXml('w:comments', `<w:comment w:id="0" w:author="Editor" w:date="2026-11-01T10:00:00Z" w:initials="E">${p(text)}</w:comment>`);
+const commented = (before, inside, after) =>
+  `<w:p>${run(before)}<w:commentRangeStart w:id="0"/>${run(inside)}<w:commentRangeEnd w:id="0"/><w:r><w:rPr><w:rStyle w:val="CommentReference"/></w:rPr><w:commentReference w:id="0"/></w:r>${run(after)}</w:p>`;
+
+test('P-docx-6: footnote text appears after --- Footnotes ---, and the note says so; a file with headers, numbered lists or comments gets a note naming them, with the exact note parts from the Canon reading table', async () => {
   // footnotes only
   const fnBody = documentXml(
     `<w:p>${run('The cards were counted.')}<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteReference w:id="1"/></w:r></w:p>` + p('Second paragraph.'),
   );
   const fn = await readDocx(makeDocx(fnBody, { parts: { 'word/footnotes.xml': notesXml('footnote', [{ id: 1, text: 'A footnote about the cards.' }]) } }));
-  const lines = fn.text.split('\n');
+  const lines = body(fn.text).split('\n');
   const marker = lines.indexOf('--- Footnotes ---');
   assert.ok(marker >= 0, 'a line "--- Footnotes ---"');
   assert.ok(lines.findIndex((l) => l.includes('Second paragraph.')) < marker, 'footnotes come after the body');
@@ -138,9 +147,26 @@ test('P-docx-6: footnote text appears after --- Footnotes ---, and the note says
   assert.equal(body(list.text), 'Steps:\nTake the cards.\nCount them.');
   assert.equal(list.note, NOTE.lists);
 
+  // comments only: the comment text is left out and the note says so
+  const com = await readDocx(
+    makeDocx(documentXml(commented('She paid ', 'two hundred', ' dollars.') + p('Next.')), { parts: { 'word/comments.xml': commentsXml('EDITOR COMMENT: check the amount') } }),
+  );
+  assert.equal(body(com.text), 'She paid two hundred dollars.\nNext.');
+  assert.ok(!com.text.includes('EDITOR COMMENT'));
+  assert.equal(com.note, NOTE.comments);
+
+  // a plain file has no note parts at all
+  const plain = await readDocx(makeDocx(documentXml(p('Just text.'))));
+  assert.equal(body(plain.text), 'Just text.');
+  assert.ok(plain.note === undefined || plain.note === null || plain.note === '', `no note for a plain file, got ${JSON.stringify(plain.note)}`);
+
   // all together, with endnotes: parts in the table's order
   const allXml = documentXml(
-    `<w:p>${run('Opening.')}<w:r><w:footnoteReference w:id="1"/></w:r></w:p>` + numP('Item one.') + `<w:p>${run('Closing.')}<w:r><w:endnoteReference w:id="1"/></w:r></w:p>`,
+    `<w:p>${run('Opening.')}<w:r><w:footnoteReference w:id="1"/></w:r></w:p>` +
+      `<w:p>${run('Kept ')}<w:del w:id="5" w:author="Editor" w:date="2026-11-01T10:00:00Z"><w:r><w:delText>DELETED</w:delText></w:r></w:del>${run('words.')}</w:p>` +
+      commented('A ', 'remarked', ' line.') +
+      numP('Item one.') +
+      `<w:p>${run('Closing.')}<w:r><w:endnoteReference w:id="1"/></w:r></w:p>`,
     { sectPrInner: '<w:headerReference w:type="default" r:id="rId90"/>' },
   );
   const all = await readDocx(
@@ -148,12 +174,17 @@ test('P-docx-6: footnote text appears after --- Footnotes ---, and the note says
       parts: {
         'word/header1.xml': partXml('w:hdr', p('RUNNING HEADER')),
         'word/numbering.xml': numbering,
+        'word/comments.xml': commentsXml('EDITOR COMMENT'),
         'word/footnotes.xml': notesXml('footnote', [{ id: 1, text: 'Foot one.' }]),
         'word/endnotes.xml': notesXml('endnote', [{ id: 1, text: 'End one.' }]),
       },
     }),
   );
   assert.ok(!all.text.includes('RUNNING HEADER'));
+  assert.ok(!all.text.includes('DELETED') && !all.text.includes('EDITOR COMMENT'));
+  assert.ok(!all.text.endsWith('\n'), 'no trailing newline after the notes');
+  assert.ok(all.text.startsWith('Opening.\nKept words.\nA remarked line.\nItem one.\nClosing.\n\n--- Footnotes ---\n'), JSON.stringify(all.text));
+  assert.ok(all.text.includes('\n\n--- Endnotes ---\n'), 'endnotes come after a blank line');
   const al = all.text.split('\n');
   const fm = al.indexOf('--- Footnotes ---');
   const em = al.indexOf('--- Endnotes ---');
@@ -161,5 +192,5 @@ test('P-docx-6: footnote text appears after --- Footnotes ---, and the note says
   assert.ok(em > al.findIndex((l) => l.includes('Closing.')));
   assert.ok(al.findIndex((l) => l.includes('Foot one.')) > fm);
   assert.ok(al.findIndex((l) => l.includes('End one.')) > em);
-  assert.equal(all.note, [NOTE.headers, NOTE.lists, NOTE.foot, NOTE.end].join(' '));
+  assert.equal(all.note, [NOTE.del, NOTE.comments, NOTE.headers, NOTE.lists, NOTE.foot, NOTE.end].join(' '));
 });

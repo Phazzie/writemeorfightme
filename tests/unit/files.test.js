@@ -94,17 +94,15 @@ test("P-files-2: if any saved key's value is inside the output, makeBackup, make
   assert.equal(typeof makeBackup([makeCanon({ text: 'abc' })], { xai: 'abc' }, now), 'string');
 });
 
-test('P-files-3: a backup never includes anything from key storage (it is given records only, and the output contains no saved key)', () => {
-  const recs = records();
-  const text = makeBackup(recs, KEYS, now);
-  for (const k of Object.values(KEYS)) assert.ok(!text.includes(k), 'backup contains a saved key');
-  assert.ok(!text.includes('wmofm.keys'));
-  const obj = JSON.parse(text);
-  assert.deepEqual(Object.keys(obj).sort(), ['app', 'exportedAt', 'kind', 'records', 'version']);
-  assert.deepEqual(obj.records, recs);
-  assert.equal(obj.app, 'write-me-or-fight-me');
-  assert.equal(obj.kind, 'backup');
-  assert.equal(obj.version, 1);
+test("P-files-3: makeBackup's parsed output has exactly the keys app, kind, version, exportedAt, records, and records deep-equals the records given", () => {
+  for (const saved of [KEYS, {}]) {
+    const recs = records();
+    const obj = JSON.parse(makeBackup(recs, saved, now));
+    assert.deepEqual(Object.keys(obj).sort(), ['app', 'exportedAt', 'kind', 'records', 'version']);
+    assert.deepEqual(obj.records, recs);
+    assert.deepEqual(recs, records(), 'the records given are left unchanged');
+  }
+  assert.deepEqual(JSON.parse(makeBackup([], {}, now)).records, []);
 });
 
 test('P-files-4: wrong app, wrong kind, newer version, broken JSON each give ok:false with a sentence, and no records', () => {
@@ -135,12 +133,17 @@ test('P-files-4: wrong app, wrong kind, newer version, broken JSON each give ok:
     assertValid(assert, IMPORT, r);
     assert.deepEqual(r, { ok: false, error: sentence });
   }
-  // a damaged record: nothing imported
-  const damaged = { ...good, records: [good.records[0], { id: 'canonX0001', kind: 'canon' }] };
-  const r = readBackup(JSON.stringify(damaged), list([]));
-  assert.equal(r.ok, false);
-  assert.ok(!('records' in r));
-  assert.match(r.error, /^Item \d+ in this file is damaged \(.+\), so nothing was imported\.$/);
+  // a damaged record: nothing imported. <n> counts from 1; <what is missing> is "no <field>" for the
+  // first missing required field (S4's required order: id, kind, name, ... for a canon doc).
+  const damagedCases = [
+    [[good.records[0], { id: 'canonX0001', kind: 'canon' }], 'Item 2 in this file is damaged (no name), so nothing was imported.'],
+    [[{ ...good.records[3], id: undefined }, good.records[0]], 'Item 1 in this file is damaged (no id), so nothing was imported.'],
+  ];
+  for (const [recs, sentence] of damagedCases) {
+    const r = readBackup(JSON.stringify({ ...good, records: recs }), list([]));
+    assertValid(assert, IMPORT, r);
+    assert.deepEqual(r, { ok: false, error: sentence });
+  }
 });
 
 test('P-files-5: readBackup reports which ids already exist, so the app can ask before replacing', () => {
@@ -183,7 +186,7 @@ test('P-files-6: imported checks get new names with " (2)" when the name is take
     assert.equal(c.kind, 'check');
     assert.equal(c.createdAt, NOW);
     assert.equal(c.updatedAt, NOW);
-    assert.ok(!('starterId' in c));
+    assert.ok(!('starterId' in c), 'imported checks have no starterId (files.js Details)');
   }
   assert.equal(new Set(r.records.map((c) => c.id)).size, 3, 'new ids');
   assert.equal(r.added, 3);

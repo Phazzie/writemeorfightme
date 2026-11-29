@@ -266,6 +266,7 @@ test('P-caller-5: an error after text has arrived is not retried; the text so fa
     checkEvents(c);
     assert.equal(ff.calls.length, 1);
     assert.equal(result.status, 'error');
+    assert.equal(result.error.kind, 'stream_broken', 'a connection that drops after text is stream_broken');
     assert.equal(result.text, 'Death leaned');
     assert.equal(c.events.filter((e) => e.type === 'retrying').length, 0);
   }

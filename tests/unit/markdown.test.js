@@ -135,3 +135,32 @@ test('P-markdown-4: safeMarkdown(x) is frozen and its __safeHtml equals renderMa
     assert.equal(s.__safeHtml, renderMarkdown(x));
   }
 });
+
+test('P-markdown-5: links show as text (address), images as alt text, a single line break is <br>, and an item indented 2 spaces is a ul inside its li', () => {
+  {
+    const input = 'See [text](https://a.b) now.';
+    const html = renderMarkdown(input);
+    assertOnlyAllowedTags(html, input);
+    assert.ok(!html.toLowerCase().includes('<a'), `no <a>: ${html}`);
+    assert.equal(visibleText(html).trim(), 'See text (https://a.b) now.', html);
+  }
+  {
+    const input = '![alt](x.png)';
+    const html = renderMarkdown(input);
+    assertOnlyAllowedTags(html, input);
+    assert.ok(!html.toLowerCase().includes('<img'), `no <img>: ${html}`);
+    assert.equal(visibleText(html).trim(), 'alt', html);
+  }
+  {
+    const input = 'Line one\nLine two';
+    const html = renderMarkdown(input);
+    assertOnlyAllowedTags(html, input);
+    assert.match(html, /<p>Line one<br\s*\/?>\s*Line two<\/p>/, html);
+  }
+  {
+    const input = '- outer\n  - inner\n- next';
+    const html = renderMarkdown(input);
+    assertOnlyAllowedTags(html, input);
+    assert.match(html, /^\s*<ul>\s*<li>outer\s*<ul>\s*<li>inner<\/li>\s*<\/ul>\s*<\/li>\s*<li>next<\/li>\s*<\/ul>\s*$/, html);
+  }
+});

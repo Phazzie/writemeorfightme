@@ -154,25 +154,48 @@ test('P-workspace-8: all() with no kind returns every record; after close() a ne
   ws3.close();
 });
 
-test('P-workspace-9: when put fails (e.g. storage full) it rejects with an error whose message is "Couldn\'t save: <browser\'s reason>." and whose reason is the browser\'s reason alone', async () => {
-  const idb = createFakeIndexedDB();
-  const ws = await openWorkspace(idb);
-  await ws.put(makeCanon({ id: 'canonFirst' }));
-  idb.setPutFailure(quotaError('Disk is full'));
-  let err;
-  try {
-    await ws.put(makeCanon({ id: 'canonSecnd' }));
-  } catch (e) {
-    err = e;
+test('P-workspace-9: when put fails (e.g. storage full), whether by throwing or through an error/abort event, it rejects with an error whose message is "Couldn\'t save: <browser\'s reason>." and whose reason is the browser\'s reason alone', async () => {
+  const cases = [
+    // reported later through the request's error event and the transaction's abort event
+    [quotaError('Disk is full'), {}, 'Disk is full'],
+    // a trailing full stop in the browser's message is not doubled
+    [quotaError('The quota has been exceeded.'), {}, 'The quota has been exceeded'],
+    // an empty message falls back on the error's name
+    [quotaError(''), {}, 'QuotaExceededError'],
+    // thrown synchronously from put() itself
+    [new DOMException('The object could not be cloned.', 'DataCloneError'), { sync: true }, 'The object could not be cloned'],
+    [quotaError('Disk is full'), { sync: true }, 'Disk is full'],
+  ];
+  for (const [browserError, how, reason] of cases) {
+    const why = `${browserError.name} "${browserError.message}" ${how.sync ? 'thrown' : 'by event'}`;
+    const idb = createFakeIndexedDB();
+    const ws = await openWorkspace(idb);
+    await ws.put(makeCanon({ id: 'canonFirst' }));
+    idb.setPutFailure(browserError, how);
+    let err;
+    let threwSync = false;
+    try {
+      let pending;
+      try {
+        pending = ws.put(makeCanon({ id: 'canonSecnd' }));
+      } catch (e) {
+        threwSync = true;
+        throw e;
+      }
+      await pending;
+    } catch (e) {
+      err = e;
+    }
+    assert.equal(threwSync, false, `${why}: put returns a rejected promise, it does not throw`);
+    assert.ok(err, `${why}: put must reject`);
+    assert.equal(err.message, `Couldn't save: ${reason}.`, why);
+    assert.equal(err.reason, reason, why);
+    idb.setPutFailure(null);
+    assert.ok(!(await ws.get('canonSecnd')), `${why}: nothing stored`);
+    await ws.put(makeCanon({ id: 'canonThird' }));
+    assert.ok(await ws.get('canonThird'), `${why}: a later put works again`);
+    ws.close();
   }
-  assert.ok(err, 'put must reject');
-  assert.equal(err.message, "Couldn't save: Disk is full.");
-  assert.equal(err.reason, 'Disk is full');
-  idb.setPutFailure(null);
-  assert.ok(!(await ws.get('canonSecnd')));
-  await ws.put(makeCanon({ id: 'canonThird' }));
-  assert.ok(await ws.get('canonThird'), 'a later put works again');
-  ws.close();
 });
 
 test('P-workspace-5: when opening fails, the error is the plain sentence', async () => {

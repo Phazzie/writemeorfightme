@@ -81,6 +81,16 @@ test('P-findings-3: verdict and severity words map as in S8; unknown verdict set
   }
   assert.equal(readFindings(one('major', undefined)).findings[0].severity, 'medium', 'missing severity -> medium');
 
+  // Words are matched ignoring case (findings.js Details).
+  for (const [word, want] of Object.entries({ PASS: 'pass', Clean: 'pass', OK: 'pass', Minor: 'minor', MAJOR: 'major', Significant: 'major', FAIL: 'fail', Failed: 'fail' })) {
+    const out = readFindings(one(word, 'low'));
+    assert.equal(out.verdict, want, `verdict "${word}" -> ${want}`);
+    assert.notEqual(out.verdictGuessed, true, `verdict "${word}" is not guessed`);
+  }
+  for (const [word, want] of Object.entries({ High: 'high', CRITICAL: 'high', Major: 'high', Severe: 'high', MEDIUM: 'medium', Moderate: 'medium', Low: 'low', MINOR: 'low', Nit: 'low' })) {
+    assert.equal(readFindings(one('major', word)).findings[0].severity, want, `severity "${word}" -> ${want}`);
+  }
+
   // Unknown or missing verdict: minor if any findings, else pass, and verdictGuessed true.
   for (const v of ['excellent', undefined]) {
     const withFindings = readFindings(one(v, 'low'));
@@ -103,9 +113,12 @@ const NO_OBJECT = [
   '[1, 2, 3]',
   '"just a string"',
   'null',
+  // A JSON object with no findings array is not readable either.
+  '{"verdict":"pass"}',
+  'Result: {"verdict": "pass", "summary": "Fine."}',
 ];
 
-test('P-findings-4: a reply with no JSON object gives ok:false and never a finding', () => {
+test('P-findings-4: a reply with no JSON object (or an object with no findings array) gives ok:false and never a finding', () => {
   for (const text of NO_OBJECT) {
     const out = readFindings(text);
     assert.deepEqual(out, { ok: false, error: UNREADABLE }, `reply ${JSON.stringify(text)}`);

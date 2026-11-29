@@ -58,3 +58,11 @@ test('P-canon-3: the output starts with CANON_HEADER exactly as written in 06c-w
   assert.ok(out.startsWith(W.CANON_HEADER + '\n\n<canon>\n'), 'header is followed by a blank line and <canon>');
   assert.ok(out.endsWith('\n</canon>'), 'output ends with </canon>');
 });
+
+test('P-canon-4: two docs give exactly the header, the canon wrapper and each document block, with double quotes in a name made single', () => {
+  const out = formatCanon([
+    { name: 'A "one"', text: 'x' },
+    { name: 'B', text: 'y' },
+  ]);
+  assert.equal(out, W.CANON_HEADER + '\n\n<canon>\n<document title="A \'one\'">\nx\n</document>\n\n<document title="B">\ny\n</document>\n</canon>');
+});

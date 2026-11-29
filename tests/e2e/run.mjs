@@ -329,7 +329,11 @@ await promise('P-ui-4', 'uploaded canon is listed with its size; toggling off re
   check(sent.includes(CANON_WORLD_TEXT) && sent.includes(CANON_NOTES_TEXT), 'with both docs on, the call did not carry both canon texts in full');
   await go(page, 'canon');
   await setChecked(page, `canon-on-${S.notesId}`, false);
-  await waitFor(async () => (await textOf(page, 'canon-total')) === `Active canon: 1 document, ${fmt(CANON_WORLD_TEXT.length)} characters` || (await textOf(page, 'canon-total')) === `Active canon: 1 documents, ${fmt(CANON_WORLD_TEXT.length)} characters`, { message: 'canon-total for one document' });
+  // Counts use the singular for one ("1 document"), per the screens' Details.
+  let lastTotal = '';
+  await waitFor(async () => (lastTotal = await textOf(page, 'canon-total')) === `Active canon: 1 document, ${fmt(CANON_WORLD_TEXT.length)} characters`, { message: `canon-total "Active canon: 1 document, ${fmt(CANON_WORLD_TEXT.length)} characters"` }).catch((e) => {
+    throw new Error(`${e.message}; it showed "${lastTotal}"`);
+  });
   await sleep(1200);
   sent = await improveOnce();
   check(sent.includes(CANON_WORLD_TEXT), 'the switched-on doc was not sent');
@@ -595,7 +599,7 @@ await promise('P-ui-11', 'checks show verdict, findings and "not found in draft"
   eq(await textOf(page, `finding-tag-${id}-1`), 'not found in draft', 'finding 1 tag');
   eq(await (await see(page, `finding-${id}-2`)).getAttribute('data-found'), 'missing', 'finding 2 data-found');
   eq(await textOf(page, `finding-tag-${id}-2`), 'about something missing', 'finding 2 tag');
-  stateOf(page).pressed = true;
+  // Clicking a finding is not an action button, so it does not count as a press for P-ui-16.
   await f0.click({ timeout: WAIT });
   const hl = await waitFor(() => page.evaluate(() => {
     const t = document.querySelector('[data-testid="draft-A-text"]');
@@ -775,7 +779,7 @@ await promise('P-ui-18', 'checks screen: create, edit, copy, delete, import, exp
   const beforeCopy = await checkItems();
   await press(page, 'check-copy');
   const copy = await waitFor(async () => (await checkItems()).find((c) => !beforeCopy.some((s) => s.id === c.id)), { message: 'a copy in the list' });
-  check(copy.name.includes('My test check'), `copy is named "${copy.name}"`);
+  eq(copy.name, 'My test check (copy)', 'the copy\'s name ("<name> (copy)")');
   await press(page, `check-item-${copy.id}`);
   await press(page, 'check-delete');
   await press(page, 'confirm-delete');
@@ -1229,7 +1233,7 @@ await promise('P-ui-16', 'no request leaves the page except to the four provider
   }
   check(mock.log.length > 0, 'no provider request was seen at all');
   check(bad.length === 0, `requests to other places: ${[...new Set(bad)].slice(0, 5).join(', ')}`);
-  check(early.length === 0, `provider requests with no button press since the page loaded: ${early.slice(0, 5).join(', ')}`);
+  check(early.length === 0, `provider requests with no action-button press since the page loaded (nav links, chip toggles and checkboxes do not count): ${early.slice(0, 5).join(', ')}`);
 });
 
 await promise('P-ui-28', 'over the whole e2e run, no console message contains any test key', async () => {

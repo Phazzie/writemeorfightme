@@ -48,6 +48,7 @@ test('P-text-5: lastFour("sk-abcdef1234")="…1234" and never contains any other
   }
   assert.equal(lastFour(''), '');
   assert.equal(lastFour(undefined), '');
+  assert.equal(lastFour(null), '');
 });
 
 test('P-text-6: nowIso() is a valid ISO 8601 UTC time', () => {

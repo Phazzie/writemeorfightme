@@ -118,12 +118,13 @@ Promises:
 - P-request-7: effort `""` sends no effort field; a set effort goes in the S3 field.
 - P-request-8: Gemini model `models/gemini-pro-latest` gives `/v1beta/models/gemini-pro-latest:streamGenerateContent?alt=sse`.
 - P-request-9: `buildListRequest` gives the S3 list URLs and auth headers.
+- P-request-10: each provider's body puts the user text, the length limit (= `maxTokens`) and the streaming fields exactly where the S3 Requests table says: Anthropic `messages[0]` user content, `max_tokens`, `stream: true`; OpenAI `input`, `max_output_tokens`, `stream: true`, `store: false`; Gemini `contents[0].parts[0].text`, `generationConfig.maxOutputTokens`, no stream field in the body; xAI last message user content, `max_tokens`, `stream: true`, `stream_options: {include_usage: true}`.
 
 ### `public/js/providers/sse.js`
 For: reads a streamed reply into events, whatever way the network splits it.
 Signatures: `async function* readSSE(readableStream) → yields { event, data }`; `parseEventBlock(text) → { event, data } | null`.
 - 1. Decode bytes as UTF-8 with streaming, so a character split across chunks comes out whole.
-- 2. Normalise `\r\n` and `\r` to `\n`; split on blank lines; within a block, join `data:` lines with `\n`, take `event:`, skip comments (`:`) and unknown fields.
+- 2. Normalise `\r\n` and `\r` to `\n` (a `\r` at the end of one chunk followed by `\n` at the start of the next is one line ending); split on blank lines; within a block, join `data:` lines with `\n`, take `event:`, skip comments (`:`) and unknown fields.
 - 3. At end of stream, emit a final block that had no trailing blank line.
 Details: a block with no `event:` line has `event: "message"`. One space after the colon is removed, as in standard SSE. `parseEventBlock` returns `null` for a block with no `data:` line.
 Promises:
@@ -156,7 +157,7 @@ Signatures: `classifyError(provider, status, bodyText, { key, model }) → callE
 - 1. Parse `bodyText` as JSON whatever its label; unwrap a one-item array (Gemini); pull out the provider's message and code fields per S3.
 - 2. Choose the kind from the S3 error table, checking body fields before falling back on status.
 - 3. `makeError` fills `message` and `action` from the message table at the end of this file (`<Label>`, `<Company>` from the registry, `<model>`, `<status>`); `detail` = provider message with every occurrence of the key replaced by `[key removed]`, then trimmed to 600 characters (only when the key is at least 8 characters, so an empty key never changes the text); `retryable` true for rate_limit, server, overloaded, network.
-Details: the xAI "rate" test ignores case. A connection that drops after text has arrived is `stream_broken`.
+Details: "403 with no key" (Gemini) means the `key` argument is `""`. The xAI "rate" test ignores case. A connection that drops after text has arrived is `stream_broken`.
 Promises:
 - P-errors-1: every sample in `contracts/fixtures/errors.json`, classified with its own `key`, gives its `expect_kind`.
 - P-errors-7: `streamError` maps the two mid-stream fixtures (`anthropic.midstream_error`, `openai.failed`) to overloaded and server with status 0.
@@ -190,7 +191,7 @@ Signature: `createCaller({ fetch, sleep, clock, setTimer, clearTimer, getConcurr
 - 5. `stop(callId)`: abort; the call resolves within 1 s as `stopped` with its text so far. A queued call that is stopped never starts.
 - 6. Always free the slot (also after errors), so the next queued call starts.
 - 7. `listModels`: `buildListRequest` → fetch → `parseModelList`, or `{ok:false, error}`.
-Details: `setTimer(fn, ms)` returns a handle; `clearTimer(handle)` cancels it. `getConcurrency(provider)` returning nothing means 2. A retry-after wait is capped at 60 s. `listModels` reads the body with `await res.text()` then `JSON.parse`.
+Details: a queued call starts as soon as a slot frees (in the same turn of the event loop, when the earlier call's promise settles), never by polling or a timer. `setTimer(fn, ms)` returns a handle; `clearTimer(handle)` cancels it. `getConcurrency(provider)` returning nothing means 2. A retry-after wait is capped at 60 s. `listModels` reads the body with `await res.text()` then `JSON.parse`.
 Promises:
 - P-caller-1: events come in the order queued, started, text…, done, and `done.result` matches the common callResult schema.
 - P-caller-2: with concurrency 2, a third call to the same provider waits until one finishes, while a call to another provider starts at once.
@@ -220,6 +221,7 @@ Promises:
 - P-canon-1: each doc's text appears in the output exactly once, byte for byte, in order (tested with a 2 MB text, text containing `</document>`, and Unicode).
 - P-canon-2: `formatCanon([])` is `""`.
 - P-canon-3: the output starts with `CANON_HEADER` exactly as written in `06c-wording.md`.
+- P-canon-4: for docs `[{name: 'A "one"', text: 'x'}, {name: 'B', text: 'y'}]` the output is exactly `CANON_HEADER + '\n\n<canon>\n<document title="A \'one\'">\nx\n</document>\n\n<document title="B">\ny\n</document>\n</canon>'`.
 
 ### `public/js/prompts/tasks.js`
 Signature: `buildTask(task) → { system, user }` for the six S7 task types.
@@ -289,6 +291,7 @@ Promises:
 - P-markdown-2: the output contains only tags from the S10 list and no `=` inside any tag (checked over a set of hostile inputs and every critique in the e2e test).
 - P-markdown-3: headings, bold, italic, code, blockquote, lists and rules render as the S10 tags.
 - P-markdown-4: `safeMarkdown(x)` is frozen and its `__safeHtml` equals `renderMarkdown(x)`.
+- P-markdown-5: `[text](https://a.b)` shows as `text (https://a.b)` with no `<a>`; `![alt](x.png)` shows as `alt` with no `<img>`; a single line break inside a paragraph becomes `<br>`; a list item indented by 2 spaces under another becomes a `ul` inside that `li`.
 
 ---
 
@@ -300,14 +303,14 @@ Signature: `openWorkspace(indexedDB, { persist } = {}) → Promise<{ get(id), pu
 - 2. `put`: reject a record that contains a property named `key`, `apiKey` or `keys` anywhere; otherwise store a structured clone.
 - 3. `recoverInterrupted`: in every session and in the prompt record's `improvements`, change runs left `queued`/`running` to `stopped` with warning "Closed while running", keeping their text.
 - 4. If IndexedDB can't open, reject with the plain sentence "The browser won't let this page save. Turn off private browsing or allow site data, then reload." (shown by the app; never silently runs without saving).
-Details: "can't open" covers an open error event, `open` throwing, and `indexedDB` being missing; each rejects with an `Error` carrying the sentence. In P-workspace-9, `reason` is the browser error's `message` (or its `name` if the message is empty) without a trailing full stop.
+Details: "can't open" covers an open error event, `open` throwing, and `indexedDB` being missing; each rejects with an `Error` carrying the sentence. A failed `put` rejects with this error whether the browser throws from `put()` itself or reports the failure later through the request's or transaction's error or abort events. In P-workspace-9, `reason` is the browser error's `message` (or its `name` if the message is empty) without a trailing full stop.
 Promises:
 - P-workspace-1: a record put, then the database closed and reopened, comes back equal.
 - P-workspace-2: `all("session")` returns only sessions.
 - P-workspace-3: a record containing a `key` property anywhere is rejected and nothing is stored.
 - P-workspace-4: `recoverInterrupted` turns running and queued runs (in sessions and in prompt improvements) into stopped with the warning and keeps their text; other runs are untouched.
 - P-workspace-8: `all()` with no kind returns every record; after `close()` a new `openWorkspace` sees the same data.
-- P-workspace-9: when `put` fails (e.g. storage full) it rejects with an error whose `message` is "Couldn't save: <browser's reason>." and whose `reason` is the browser's reason alone.
+- P-workspace-9: when `put` fails (e.g. storage full), whether by throwing or through an error/abort event, it rejects with an error whose `message` is "Couldn't save: <browser's reason>." and whose `reason` is the browser's reason alone.
 - P-workspace-5: when opening fails, the error is the plain sentence.
 - P-workspace-6: `all("canon")` returns docs sorted by `order`, then `addedAt`.
 - P-workspace-7: `persist` is called once when given, and opening works when it is missing or throws.
@@ -335,21 +338,21 @@ Signature: `readDocx(arrayBuffer) → Promise<{ text, note? }>`; it throws (any 
 - 2. Walk the XML: paragraphs `w:p` → lines; `w:t` text; `w:tab` → `\t`; `w:br`/`w:cr` → `\n`; table cells one per line; text inside `w:ins` kept; `w:del` / `w:delText` and comments left out; inside `mc:AlternateContent` only `mc:Choice` is read (so text boxes aren't doubled); XML entities decoded.
 - 3. Footnotes (`word/footnotes.xml`) and endnotes (`word/endnotes.xml`), when they have text, are added after the body under a line `--- Footnotes ---` / `--- Endnotes ---`, skipping Word's built-in separator notes.
 - 4. Set `note` naming everything left out or changed: tracked deletions, comments, headers and footers (if the file has any), automatic list numbering (if any paragraph has `w:numPr`), and that footnotes/endnotes were moved to the end.
-Details: `w:tab` becomes `\t` only inside a run (`w:r`); tab-stop settings are ignored. The text has no trailing newline. Notes come after the body as `\n\n--- Footnotes ---\n` then one line per note, then the same for endnotes (footnotes first). "Has headers/footers" means the zip has `word/header*.xml` or `word/footer*.xml` with any text.
+Details: `w:tab` becomes `\t` only inside a run (`w:r`); tab-stop settings are ignored. The text has no trailing newline. Notes come after the body as `\n\n--- Footnotes ---\n` then one line per note (its text trimmed of spaces at both ends), then the same for endnotes (footnotes first). When nothing was left out or moved, there is no `note` property. "Has headers/footers" means the zip has `word/header*.xml` or `word/footer*.xml` with any text.
 Promises:
 - P-docx-1: a real Word file made for the test gives its paragraphs, in order, exactly.
 - P-docx-2: tabs, line breaks, tables, `&amp;` and Unicode come through as stated.
 - P-docx-3: tracked deletions are left out and tracked insertions kept, with a note.
 - P-docx-4: a file that isn't a zip, or has no `word/document.xml`, throws.
 - P-docx-5: a text box stored as `mc:Choice` + `mc:Fallback` appears once.
-- P-docx-6: footnote text appears after `--- Footnotes ---`, and the note says so; a file with headers or numbered lists gets a note naming them.
+- P-docx-6: footnote text appears after `--- Footnotes ---`, and the note says so; a file with headers, numbered lists or comments gets a note naming them, with the exact note parts from the Canon reading table.
 
 ### `public/js/canon-reader.js` (S6)
 Signature: `readCanonFile(file) → Promise<S6 result>`.
 - 1. Choose by extension (lower case): `.md`/`.markdown`/`.txt` → UTF-8 decode with `fatal: true`; `.docx` → `readDocx`; `.doc`, `.pdf` and anything else → the S6 error.
 - 2. Remove a leading BOM; convert `\r\n`/`\r` to `\n`; nothing else.
 - 3. Empty or whitespace-only text → the S6 error. Return name, text, chars, words.
-Details: `chars` is the string's `length`. `<file>` in sentences is the full file name with extension.
+Details: `chars` is the string's `length`; `words` is `wordCount(text)` from `core/text.js`. `<file>` in sentences is the full file name with extension.
 Promises:
 - P-reader-1: a .md or .txt file's text comes back identical except BOM and line endings.
 - P-reader-2: .docx goes through `readDocx`.
@@ -361,11 +364,11 @@ Signatures: `makeBackup(records, savedKeys, now) → string`; `readBackup(text, 
 - 1. Make the S11 object, `JSON.stringify` with 2-space indent, then refuse (throw the plain sentence) if `containsKey`.
 - 2. Read: parse JSON, check `app`, `kind`, `version`, validate each record's required fields; any problem → `{ok:false, error}` naming it, and nothing imported.
 - 3. Markdown export in the S11 order, with a status line for every run that isn't complete; then refuse if `containsKey`.
-Details: `existingIds` and `existingNames` are arrays. In the damaged-record sentence `<n>` counts from 1 and `<what is missing>` is "no <field>" for the first missing required field. "(not found in draft)" goes at the end of the finding's quote line.
+Details: `existingIds` and `existingNames` are arrays. In the damaged-record sentence `<n>` counts from 1 and `<what is missing>` is "no <field>" for the first missing required field. "(not found in draft)" goes at the end of the finding's quote line. Imported checks have `starter: false` and no `starterId`. A backup record with a missing `kind` is damaged as "no kind"; an unknown `kind` is damaged as "unknown kind <kind>".
 Promises:
 - P-files-1: a backup read back gives the same records.
 - P-files-2: if any saved key's value is inside the output, `makeBackup`, `makeChecksFile` and `sessionToMarkdown` refuse with a plain sentence.
-- P-files-3: a backup never includes anything from key storage (it is given records only, and the output contains no saved key).
+- P-files-3: `makeBackup`'s parsed output has exactly the keys `app`, `kind`, `version`, `exportedAt`, `records`, and `records` deep-equals the records given.
 - P-files-4: wrong app, wrong kind, newer version, broken JSON each give `ok:false` with a sentence, and no records.
 - P-files-5: `readBackup` reports which ids already exist, so the app can ask before replacing.
 - P-files-6: imported checks get new names with " (2)" when the name is taken.
@@ -406,7 +409,7 @@ Signature: `createActions({ caller, keys, workspace, getSettings, updateSettings
 - Every action returns a promise of `{ ok: true }` or `{ ok: false, error: "<sentence from the actions table below>" }` and never throws. Actions that start calls resolve as soon as their runs are added, saved and started (not when the calls finish).
 - `restore(records)`: refuses with "Stop the running calls first." if `liveCount() > 0`, before writing anything. Otherwise applies the settings record with `updateSettings(() => restored)`, writes every other record to the workspace, and calls `reload()`. `liveCount()` = number of runs queued or running.
 Steps:
-- 1. Check the inputs (actions table below); check every chosen provider has a key; if anything is missing, start nothing and return the sentence.
+- 1. Check the inputs (actions table below); check every chosen provider has a key, in the order the providers were passed; if anything is missing, start nothing and return the sentence.
 - 2. Load the active canon docs (sorted as S4 says); `formatCanon`; record `canonSent` on each run.
 - 3. Add the runs to their session (or the prompt record for improve) and save, then start all calls at once through `caller.call`, each with the provider's settings from `getSettings()` and `callId` = run id.
 - 4. Keep every session that has a live run in memory in a map (session id → session), not just the open one. Each event goes to the session that owns its run (`session.updateRun`), even if another session is open now. Save at most every 500 ms per record (timed with `clock`/`setTimer`) and always on `done`; saves of one record are queued one at a time so the newest state always wins. A failed save calls `onSave({ error })` with the save-failure sentence, filling `<reason>` from the rejection's `reason` field, and the next change tries again.
@@ -482,7 +485,7 @@ Saving while typing: the prompt box, own-draft box, check name and instructions,
 - studio: prompt box, Improve with chips per provider and "Use this prompt" / Undo; Generate drafts and More drafts with provider chips; draft columns (label, author, model, status, words, time, tokens, "Canon sent: N documents, X characters", warning in plain words, Stop, Run again, Delete); Add my own draft (box saved as you type); Critique / Compare (blind toggle) / Run checks with check picker; every critique, check, compare and improvement shows its own status, Stop and Run again; findings list per draft with severity, quote, problem, fix, and a "not found in draft" or "about something missing" tag; clicking a found finding highlights it in the draft (`<mark>` placed with S9 positions over plain text); Revise from selected whole critiques and check results.
 - While runs stream, the studio redraws at most once per animation frame and only the columns whose runs changed; it never rebuilds the prompt box or the own-draft box while someone is typing in them.
 Steps (all screens): 1. read state; 2. build with `h()`; 3. wire buttons to `actions` / `workspace` / `keys`; 4. on change, save and re-render the screen.
-Details: counts use the singular for one ("1 document", "1 draft", "1 word"). Renaming a session saves on Enter or when the box loses focus. A draft I wrote has no run, so its column has no status, meta, canon, Stop or Run again parts; its title shows "Draft E · Me". At 1280 px wide or more, up to four draft columns sit in one row. Times in `X-meta`: under 10 s with one decimal ("4.2 s"), otherwise whole seconds ("41 s").
+Details: "Make a copy" names the copy "<name> (copy)". Counts use the singular for one ("1 document", "1 draft", "1 word"). Renaming a session saves on Enter or when the box loses focus. A draft I wrote has no run, so its column has no status, meta, canon, Stop or Run again parts; its title shows "Draft E · Me". At 1280 px wide or more, up to four draft columns sit in one row. Times in `X-meta`: under 10 s with one decimal ("4.2 s"), otherwise whole seconds ("41 s").
 Promises (proved in the e2e test, step 10):
 - P-ui-1: with no keys saved the app opens on Settings; with any key it opens on Studio.
 - P-ui-2: a saved key is never shown in full again and never appears in the page's HTML.
@@ -499,7 +502,7 @@ Promises (proved in the e2e test, step 10):
 - P-ui-13: Revise adds a new column; the original is unchanged.
 - P-ui-14: after reload, the prompt, improvements, own-draft box, canon (including an edit typed less than a second before leaving the screen), checks (including an edit with no button pressed), settings, sessions and all results are back; a run that was streaming shows "Closed while running".
 - P-ui-15: Backup, then clear, then Restore gives back everything, and the backup file contains no key.
-- P-ui-16: no request leaves the page except to the four provider hosts and the local server, and only after a button press (network log checked over the whole e2e run).
+- P-ui-16: no request leaves the page except to the four provider hosts and the local server, and a provider request happens only after an action button press (network log checked over the whole e2e run). Action buttons are the buttons that start model calls or tests: Test key, Improve prompt, Generate drafts, More drafts, Critique, Compare, Run checks, Revise with selected, Run again. Opening a screen, toggling a chip or ticking a box never makes a provider request.
 - P-ui-17: every error shown has a "what to do" sentence.
 - P-ui-20: each model result shows how much canon was sent with it.
 - P-ui-21: text typed in the own-draft box survives four drafts streaming and a reload.

@@ -75,15 +75,52 @@ test('P-bat-1: every line ends in CRLF', () => {
   assert.ok(!/\r(?!\n)/.test(src), 'a lone CR is in the file');
 });
 
-test('P-bat-2: it contains the two S12 messages exactly', () => {
+// Whether `placeholder` (as written in the echo line) holds the output of `node -v`, however it was
+// captured: a for /f variable over ('node -v'), a variable set inside such a loop, a variable read
+// with set /p from a file that node -v was redirected into, or a copy of any of these.
+const NODE_V = /node(\.exe)?"?\s+(-v|--version)\b/i;
+function holdsNodeVersion(src, placeholder, depth = 0) {
+  if (depth > 4) return false;
+  const lines = src.split(/\r?\n/).filter((l) => !isComment(l));
+  const forVar = placeholder.match(/^%%?([A-Za-z])$/);
+  if (forVar) {
+    const re = new RegExp(`\\bfor\\s+/f\\b[^\\r\\n]*%%?${forVar[1]}\\s+in\\s*\\(([^\\r\\n]*)\\)`, 'i');
+    return lines.some((l) => {
+      const m = l.match(re);
+      return !!m && NODE_V.test(m[1]);
+    });
+  }
+  const v = placeholder.match(/^%([A-Za-z_][\w]*)%$/) || placeholder.match(/^!([A-Za-z_][\w]*)!$/);
+  if (!v) return false;
+  const name = v[1];
+  const setRe = new RegExp(`\\bset\\s+(/[ap]\\s+)?"?${name}=([^"\\r\\n]*)`, 'i');
+  for (const l of lines) {
+    const m = l.match(setRe);
+    if (!m) continue;
+    const isPrompt = /^\/p/i.test(m[1] || '');
+    if (isPrompt) {
+      // set /p VAR=<file, where node -v was written to that file
+      const file = l.match(/<\s*"?([^"\r\n]+?)"?\s*$/);
+      if (file && lines.some((x) => NODE_V.test(x) && x.includes('>') && x.includes(file[1].trim()))) return true;
+      if (NODE_V.test(l) && l.includes('|')) return true; // node -v | set /p (unusual, but it captures it)
+      continue;
+    }
+    // the value refers to something that holds node -v's output
+    for (const ref of m[2].match(/%%[A-Za-z]|%[A-Za-z_]\w*%|![A-Za-z_]\w*!/g) || []) {
+      if (ref.toLowerCase() === placeholder.toLowerCase()) continue;
+      if (holdsNodeVersion(src, ref, depth + 1)) return true;
+    }
+  }
+  return false;
+}
+
+test('P-bat-2: it contains the two S12 messages exactly (the old-Node one with node -v output in place of <output of node -v>)', () => {
   const src = text().replace(/\^/g, ''); // batch escapes like ^) are not part of the printed text
-  const echoes = src.split(/\r?\n/).filter((l) => /(^|[\s(&@])echo[\s.]/i.test(l));
+  const echoes = src.split(/\r?\n/).filter((l) => /(^|[\s(&@])echo[\s.(]/i.test(l));
   assert.ok(echoes.some((l) => l.includes(MISSING)), `no echo prints: ${MISSING}`);
-  const old = echoes.map((l) => l.match(/Node\.js 22 or newer is needed \(you have (%[A-Za-z_][\w]*%|![A-Za-z_][\w]*!)\)\. Install the newer version from https:\/\/nodejs\.org\./)).find(Boolean);
+  const old = echoes.map((l) => l.match(/Node\.js 22 or newer is needed \(you have (\S+?)\)\. Install the newer version from https:\/\/nodejs\.org\./)).find(Boolean);
   assert.ok(old, `no echo prints: ${OLD_START}<output of node -v>${OLD_END}`);
-  const varName = old[1].slice(1, -1);
-  const setFromNodeV = src.split(/\r?\n/).some((l) => /node(\.exe)?\s+-v\b/i.test(l) && new RegExp(`set\\s+"?${varName}=`, 'i').test(l));
-  assert.ok(setFromNodeV, `${varName} is not set from the output of node -v`);
+  assert.ok(holdsNodeVersion(src, old[1]), `${old[1]} in the message does not hold the output of node -v`);
 });
 
 test('P-bat-3: it never runs npm install', () => {

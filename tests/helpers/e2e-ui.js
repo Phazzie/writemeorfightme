@@ -31,11 +31,16 @@ export async function reload(page) {
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 10000 });
 }
 
-// A button press (or a click on a control) by the person.
+// For P-ui-16 only action buttons count as a press: nav links, chip toggles, checkboxes, list rows
+// and findings are clicked without marking the page as pressed.
+const NOT_ACTION = /^nav-|-chip-|^check-item-|^select-draft-|^check-pick-|^canon-on-|^revise-pick-|^blind$|^remember-keys$|^finding-/;
+export const isActionButton = (id) => !NOT_ACTION.test(id);
+
+// A click on a control by the person (a press, for P-ui-16, only when it is an action button).
 export async function press(page, id, timeout = WAIT) {
   const loc = T(page, id).first();
   await loc.waitFor({ state: 'visible', timeout });
-  stateOf(page).pressed = true;
+  if (isActionButton(id)) stateOf(page).pressed = true;
   await loc.click({ timeout });
 }
 
@@ -109,8 +114,10 @@ export async function draftLabels(page) {
 }
 
 export async function statusOf(page, root) {
+  // Run parts are inside the element whose testid is X (06b), so X-status is looked up inside X.
   return page.evaluate((root) => {
-    const el = document.querySelector(`[data-testid="${CSS.escape(root + '-status')}"]`);
+    const box = document.querySelector(`[data-testid="${CSS.escape(root)}"]`);
+    const el = box && box.querySelector(`[data-testid="${CSS.escape(root + '-status')}"]`);
     return el ? el.getAttribute('data-status') : null;
   }, root);
 }
@@ -164,7 +171,7 @@ export async function setChips(page, kind, providers) {
     const loc = await see(page, `${kind}-chip-${p}`);
     const want = providers.includes(p) ? 'true' : 'false';
     if ((await loc.getAttribute('aria-pressed')) !== want) {
-      stateOf(page).pressed = true;
+      // a chip toggle is not an action button (P-ui-16)
       await loc.click({ timeout: WAIT });
       await waitFor(async () => (await loc.getAttribute('aria-pressed')) === want, { message: `${kind}-chip-${p} aria-pressed=${want}` });
     }
@@ -173,7 +180,7 @@ export async function setChips(page, kind, providers) {
 
 export async function setChecked(page, id, on) {
   const loc = await see(page, id);
-  stateOf(page).pressed = true;
+  // a checkbox is not an action button (P-ui-16)
   await loc.setChecked(on, { timeout: WAIT });
 }
 

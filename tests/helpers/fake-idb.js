@@ -3,8 +3,11 @@
 //   options.failOpen: true  -> every open() request fires `error` (like a browser that refuses site data)
 //   options.throwOnOpen: true -> open() throws synchronously (like some private modes)
 // Test controls on the returned factory:
-//   setPutFailure(error | null): while set, every put/add request fails with that error and its
-//     transaction aborts (like a full disk: QuotaExceededError).
+//   setPutFailure(error | null, { sync } = {}): while set, every put/add request fails with that error
+//     and its transaction aborts (like a full disk: QuotaExceededError), reported later through the
+//     request's error event and the transaction's abort event. With { sync: true } put/add instead
+//     throw the error synchronously from the put()/add() call itself (like DataCloneError), and no
+//     request is made.
 //   inspect(name): plain description of a database (version, stores, keyPaths, indexes, records).
 // Data lives in the factory, so it survives db.close() and a new open() of the same factory.
 
@@ -427,6 +430,7 @@ class FakeObjectStore {
   }
   _store(value, key, noOverwrite) {
     this._checkWrite();
+    if (this._tx.db._factory._putFailure && this._tx.db._factory._putFailSync) throw this._tx.db._factory._putFailure;
     const clone = structuredClone(value);
     let k = this._data.keyPath != null ? extractKey(clone, this._data.keyPath) : key;
     if (k === undefined && this._data.autoIncrement) k = this._data.nextKey;
@@ -582,11 +586,13 @@ export function createFakeIndexedDB({ failOpen = false, throwOnOpen = false } = 
   const dbs = new Map();
   const factory = {
     _putFailure: null,
+    _putFailSync: false,
     _connections: new Set(),
     openCalls: [],
     IDBKeyRange: FakeKeyRange,
-    setPutFailure(err) {
+    setPutFailure(err, { sync = false } = {}) {
       factory._putFailure = err || null;
+      factory._putFailSync = !!(err && sync);
     },
     cmp,
     databases() {

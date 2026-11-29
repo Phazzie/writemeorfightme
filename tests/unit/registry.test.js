@@ -17,7 +17,7 @@ test('P-registry-2: each host is the S3 host; each default model as listed; Anth
     assert.equal(PROVIDERS[p].defaultModel, DEFAULT_MODELS[p], `${p} default model`);
   }
   assert.equal(PROVIDERS.anthropic.temperature, false);
-  for (const p of ['openai', 'gemini', 'xai']) assert.notEqual(PROVIDERS[p].temperature, false, `${p} supports temperature`);
+  for (const p of ['openai', 'gemini', 'xai']) assert.equal(PROVIDERS[p].temperature, true, `${p} has temperature: true`);
 });
 
 test('P-registry-3: effort lists equal the S3 table', () => {
