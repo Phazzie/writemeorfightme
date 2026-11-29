@@ -1,0 +1,12 @@
+event: response.created
+data: {"type": "response.created", "response": {"id": "resp_x", "model": "gpt-6-astra", "status": "in_progress"}}
+
+event: response.reasoning_summary_text.delta
+data: {"type": "response.reasoning_summary_text.delta", "delta": "SECRET THINKING"}
+
+event: response.refusal.delta
+data: {"type": "response.refusal.delta", "delta": "I can\u2019t help with that."}
+
+event: response.completed
+data: {"type": "response.completed", "response": {"id": "resp_x", "model": "gpt-6-astra", "status": "completed", "usage": {"input_tokens": 2100, "output_tokens": 300, "input_tokens_details": {"cached_tokens": 1800}, "output_tokens_details": {"reasoning_tokens": 40}}}}
+

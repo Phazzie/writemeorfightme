@@ -1,0 +1,419 @@
+{
+ "anthropic": {
+  "models.no_key": {
+   "status": 401,
+   "content_type": "application/json",
+   "body": {
+    "type": "error",
+    "error": {
+     "type": "authentication_error",
+     "message": "x-api-key header is required"
+    },
+    "request_id": "req_011ChW6icPtYbvBJ3FW6V3Do"
+   },
+   "source": "probe 2026-11-28",
+   "expect_kind": "bad_key"
+  },
+  "models.bad_key": {
+   "status": 401,
+   "content_type": "application/json",
+   "body": {
+    "type": "error",
+    "error": {
+     "type": "authentication_error",
+     "message": "invalid x-api-key"
+    },
+    "request_id": "req_011ChW6iea7NrFs2egDgU5pt"
+   },
+   "source": "probe 2026-11-28",
+   "expect_kind": "bad_key"
+  },
+  "messages.bad_key": {
+   "status": 401,
+   "content_type": "application/json",
+   "body": {
+    "type": "error",
+    "error": {
+     "type": "authentication_error",
+     "message": "invalid x-api-key"
+    },
+    "request_id": "req_011ChW6ih5vHmkhf3sM3cPmk"
+   },
+   "source": "probe 2026-11-28",
+   "expect_kind": "bad_key"
+  },
+  "no_model": {
+   "status": 404,
+   "content_type": "application/json",
+   "body": {
+    "type": "error",
+    "error": {
+     "type": "not_found_error",
+     "message": "model: no-such-model"
+    }
+   },
+   "source": "docs",
+   "expect_kind": "no_model"
+  },
+  "rate_limit": {
+   "status": 429,
+   "content_type": "application/json",
+   "body": {
+    "type": "error",
+    "error": {
+     "type": "rate_limit_error",
+     "message": "Number of request tokens has exceeded your per-minute rate limit"
+    }
+   },
+   "source": "docs",
+   "expect_kind": "rate_limit"
+  },
+  "overloaded": {
+   "status": 529,
+   "content_type": "application/json",
+   "body": {
+    "type": "error",
+    "error": {
+     "type": "overloaded_error",
+     "message": "Overloaded"
+    }
+   },
+   "source": "docs",
+   "expect_kind": "overloaded"
+  },
+  "credit": {
+   "status": 400,
+   "content_type": "application/json",
+   "body": {
+    "type": "error",
+    "error": {
+     "type": "invalid_request_error",
+     "message": "Your credit balance is too low to access the Anthropic API."
+    }
+   },
+   "source": "docs",
+   "expect_kind": "out_of_credit"
+  },
+  "too_long": {
+   "status": 400,
+   "content_type": "application/json",
+   "body": {
+    "type": "error",
+    "error": {
+     "type": "invalid_request_error",
+     "message": "prompt is too long: 1200000 tokens > 1000000 maximum"
+    }
+   },
+   "source": "docs",
+   "expect_kind": "too_long"
+  }
+ },
+ "openai": {
+  "models.no_key": {
+   "status": 401,
+   "content_type": "application/json",
+   "body": {
+    "error": {
+     "message": "Missing bearer authentication in header",
+     "type": "invalid_request_error",
+     "param": null,
+     "code": null
+    }
+   },
+   "source": "probe 2026-11-28",
+   "expect_kind": "bad_key"
+  },
+  "models.bad_key": {
+   "status": 401,
+   "content_type": "application/json",
+   "body": {
+    "error": {
+     "message": "Incorrect API key provided: sk-inval****robe. You can find your API key at https://platform.openai.com/account/api-keys.",
+     "type": "invalid_request_error",
+     "param": null,
+     "code": "invalid_api_key"
+    }
+   },
+   "source": "probe 2026-11-28",
+   "expect_kind": "bad_key"
+  },
+  "responses.bad_key": {
+   "status": 401,
+   "content_type": "text/plain",
+   "body": {
+    "error": {
+     "message": "Incorrect API key provided: sk-inval****robe. You can find your API key at https://platform.openai.com/account/api-keys.",
+     "type": "invalid_request_error",
+     "code": "invalid_api_key",
+     "param": null
+    },
+    "status": 401
+   },
+   "source": "probe 2026-11-28",
+   "expect_kind": "bad_key"
+  },
+  "no_model": {
+   "status": 404,
+   "content_type": "application/json",
+   "body": {
+    "error": {
+     "message": "The model `no-such-model` does not exist or you do not have access to it.",
+     "type": "invalid_request_error",
+     "param": null,
+     "code": "model_not_found"
+    }
+   },
+   "source": "docs",
+   "expect_kind": "no_model"
+  },
+  "quota": {
+   "status": 429,
+   "content_type": "application/json",
+   "body": {
+    "error": {
+     "message": "You exceeded your current quota, please check your plan and billing details.",
+     "type": "insufficient_quota",
+     "param": null,
+     "code": "insufficient_quota"
+    }
+   },
+   "source": "docs",
+   "expect_kind": "out_of_credit"
+  },
+  "rate_limit": {
+   "status": 429,
+   "content_type": "application/json",
+   "body": {
+    "error": {
+     "message": "Rate limit reached for requests",
+     "type": "requests",
+     "param": null,
+     "code": "rate_limit_exceeded"
+    }
+   },
+   "source": "docs",
+   "expect_kind": "rate_limit"
+  },
+  "too_long": {
+   "status": 400,
+   "content_type": "application/json",
+   "body": {
+    "error": {
+     "message": "Your input exceeds the context window of this model.",
+     "type": "invalid_request_error",
+     "param": "input",
+     "code": "context_length_exceeded"
+    }
+   },
+   "source": "docs",
+   "expect_kind": "too_long"
+  }
+ },
+ "gemini": {
+  "models.no_key": {
+   "status": 403,
+   "content_type": "application/json; charset=UTF-8",
+   "body": {
+    "error": {
+     "code": 403,
+     "message": "Permission denied on the service.",
+     "status": "PERMISSION_DENIED",
+     "details": [
+      {
+       "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+       "reason": "ACCESS_DENIED",
+       "domain": "googleapis.com",
+       "metadata": {
+        "service": "generativelanguage.googleapis.com"
+       }
+      },
+      {
+       "@type": "type.googleapis.com/google.rpc.LocalizedMessage",
+       "locale": "en-US",
+       "message": "Permission denied on the service."
+      }
+     ]
+    }
+   },
+   "source": "probe 2026-11-28",
+   "expect_kind": "bad_key"
+  },
+  "models.bad_key": {
+   "status": 400,
+   "content_type": "application/json; charset=UTF-8",
+   "body": {
+    "error": {
+     "code": 400,
+     "message": "API key not valid. Please pass a valid API key.",
+     "status": "INVALID_ARGUMENT",
+     "details": [
+      {
+       "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+       "reason": "API_KEY_INVALID",
+       "domain": "googleapis.com",
+       "metadata": {
+        "service": "generativelanguage.googleapis.com"
+       }
+      },
+      {
+       "@type": "type.googleapis.com/google.rpc.LocalizedMessage",
+       "locale": "en-US",
+       "message": "API key not valid. Please pass a valid API key."
+      }
+     ]
+    }
+   },
+   "source": "probe 2026-11-28",
+   "expect_kind": "bad_key"
+  },
+  "stream.bad_key": {
+   "status": 400,
+   "content_type": "text/event-stream",
+   "body": {
+    "error": {
+     "code": 400,
+     "message": "API key not valid. Please pass a valid API key.",
+     "status": "INVALID_ARGUMENT",
+     "details": [
+      {
+       "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+       "reason": "API_KEY_INVALID",
+       "domain": "googleapis.com",
+       "metadata": {
+        "service": "generativelanguage.googleapis.com"
+       }
+      },
+      {
+       "@type": "type.googleapis.com/google.rpc.LocalizedMessage",
+       "locale": "en-US",
+       "message": "API key not valid. Please pass a valid API key."
+      }
+     ]
+    }
+   },
+   "source": "probe 2026-11-28",
+   "expect_kind": "bad_key"
+  },
+  "no_model": {
+   "status": 404,
+   "content_type": "application/json",
+   "body": {
+    "error": {
+     "code": 404,
+     "message": "models/no-such-model is not found for API version v1beta",
+     "status": "NOT_FOUND"
+    }
+   },
+   "source": "docs",
+   "expect_kind": "no_model"
+  },
+  "rate_limit": {
+   "status": 429,
+   "content_type": "application/json",
+   "body": {
+    "error": {
+     "code": 429,
+     "message": "Resource has been exhausted (e.g. check quota).",
+     "status": "RESOURCE_EXHAUSTED"
+    }
+   },
+   "source": "docs",
+   "expect_kind": "rate_limit"
+  },
+  "busy": {
+   "status": 503,
+   "content_type": "application/json",
+   "body": {
+    "error": {
+     "code": 503,
+     "message": "The model is overloaded. Please try again later.",
+     "status": "UNAVAILABLE"
+    }
+   },
+   "source": "docs",
+   "expect_kind": "overloaded"
+  },
+  "wrapped": {
+   "status": 400,
+   "content_type": "application/json",
+   "body": [
+    {
+     "error": {
+      "code": 400,
+      "message": "API key not valid. Please pass a valid API key.",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+       {
+        "reason": "API_KEY_INVALID"
+       }
+      ]
+     }
+    }
+   ],
+   "source": "docs",
+   "expect_kind": "bad_key"
+  }
+ },
+ "xai": {
+  "models.no_key": {
+   "status": 401,
+   "content_type": "application/json",
+   "body": {
+    "code": "unauthenticated:no-credentials",
+    "error": "No credentials presented."
+   },
+   "source": "probe 2026-11-28",
+   "expect_kind": "bad_key"
+  },
+  "models.bad_key": {
+   "status": 400,
+   "content_type": "application/json",
+   "body": {
+    "code": "invalid-argument",
+    "error": "Incorrect API key provided. You can obtain an API key from https://console.x.ai."
+   },
+   "source": "probe 2026-11-28",
+   "expect_kind": "bad_key"
+  },
+  "chat.bad_key": {
+   "status": 400,
+   "content_type": "application/json",
+   "body": {
+    "code": "invalid-argument",
+    "error": "Incorrect API key provided. You can obtain an API key from https://console.x.ai."
+   },
+   "source": "probe 2026-11-28",
+   "expect_kind": "bad_key"
+  },
+  "no_model": {
+   "status": 404,
+   "content_type": "application/json",
+   "body": {
+    "code": "Some requested entity was not found",
+    "error": "The model no-such-model does not exist or your team does not have access to it."
+   },
+   "source": "docs",
+   "expect_kind": "no_model"
+  },
+  "rate_limit": {
+   "status": 429,
+   "content_type": "application/json",
+   "body": {
+    "code": "resource-exhausted",
+    "error": "Rate limit exceeded"
+   },
+   "source": "docs",
+   "expect_kind": "rate_limit"
+  },
+  "credit": {
+   "status": 403,
+   "content_type": "application/json",
+   "body": {
+    "code": "permission-denied",
+    "error": "Your team does not have any credits or licenses. Purchase credits at console.x.ai."
+   },
+   "source": "docs",
+   "expect_kind": "out_of_credit"
+  }
+ }
+}

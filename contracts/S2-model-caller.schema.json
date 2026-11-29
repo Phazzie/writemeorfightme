@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "S2-model-caller.schema.json",
+  "title": "S2: app actions -> model caller",
+  "description": "The only door to the outside. Every model call and every key test goes through here. One call failing, stalling or being stopped never affects another call.",
+  "$defs": {
+    "callRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["callId", "provider", "model", "key", "system", "canon", "user", "maxTokens", "effort", "temperature"],
+      "properties": {
+        "callId": { "$ref": "common.schema.json#/$defs/id" },
+        "provider": { "$ref": "common.schema.json#/$defs/provider" },
+        "model": { "type": "string", "minLength": 1 },
+        "key": { "type": "string", "minLength": 1, "description": "Sent only to this provider's own API host. Never stored with the call or its result." },
+        "system": { "type": "string", "description": "Task instructions from the prompt builder (S7)" },
+        "canon": { "type": "string", "description": "The canon block from S7 formatCanon, or empty string. Sent in full, ahead of system, never shortened." },
+        "user": { "type": "string", "minLength": 1 },
+        "maxTokens": { "type": "integer", "minimum": 1, "maximum": 200000 },
+        "effort": { "type": "string", "description": "Empty string = provider default. Otherwise one of that provider's effort values (S3)." },
+        "temperature": { "type": ["number", "null"], "minimum": 0, "maximum": 2, "description": "null = provider default. Ignored for Anthropic (not supported)." }
+      }
+    },
+    "callEvent": {
+      "description": "What the caller reports while a call runs, in this order: queued, started, any number of text, then exactly one done.",
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["type", "callId"], "properties": { "type": { "const": "queued" }, "callId": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "callId"], "properties": { "type": { "const": "started" }, "callId": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "callId", "text"], "properties": { "type": { "const": "text" }, "callId": { "type": "string" }, "text": { "type": "string", "minLength": 1 } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "callId", "result"], "properties": { "type": { "const": "retrying" }, "callId": { "type": "string" }, "result": { "$ref": "common.schema.json#/$defs/callError" }, "inSeconds": { "type": "number" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "callId", "result"], "properties": { "type": { "const": "done" }, "callId": { "type": "string" }, "result": { "$ref": "common.schema.json#/$defs/callResult" } } }
+      ]
+    },
+    "listModelsRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider", "key"],
+      "properties": { "provider": { "$ref": "common.schema.json#/$defs/provider" }, "key": { "type": "string", "minLength": 1 } }
+    },
+    "listModelsResult": {
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false, "required": ["ok", "models"],
+          "properties": { "ok": { "const": true }, "models": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true, "description": "Model ids that can generate text, sorted, without a 'models/' prefix" } }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["ok", "error"],
+          "properties": { "ok": { "const": false }, "error": { "$ref": "common.schema.json#/$defs/callError" } }
+        }
+      ]
+    },
+    "limits": {
+      "description": "Rules, not data: per provider at most settings.providers[p].concurrency calls run at once (default 2); others wait as 'queued'. Retryable errors (rate_limit, server, overloaded, network before any text arrived) are retried up to 2 times, waiting the provider's retry-after if given, else 3 s then 10 s. A call that has already shown text is never retried silently. No call starts unless a person pressed a button for it (failure 8). Stop ends the call within 1 second with status 'stopped' and keeps the text so far."
+    }
+  }
+}

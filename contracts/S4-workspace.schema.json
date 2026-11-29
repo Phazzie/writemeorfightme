@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "S4-workspace.schema.json",
+  "title": "S4: app -> saved workspace (IndexedDB database 'write-me-or-fight-me', one object store 'records', keyPath 'id')",
+  "description": "Everything the person makes is saved here within 1 second of the change, and read back on open (failure 5). Keys are NEVER stored here: no record may contain a property named key, apiKey or keys, or any saved key's value (failure 1). Backups (S11) read only this store.",
+  "$defs": {
+    "settings": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "kind", "providers", "studio"],
+      "properties": {
+        "id": { "const": "settings" },
+        "kind": { "const": "settings" },
+        "providers": {
+          "type": "object", "additionalProperties": false,
+          "required": ["anthropic", "openai", "gemini", "xai"],
+          "properties": {
+            "anthropic": { "$ref": "#/$defs/providerSettings" },
+            "openai": { "$ref": "#/$defs/providerSettings" },
+            "gemini": { "$ref": "#/$defs/providerSettings" },
+            "xai": { "$ref": "#/$defs/providerSettings" }
+          }
+        },
+        "studio": {
+          "type": "object", "additionalProperties": false,
+          "required": ["draftWith", "critiqueWith", "checkWith", "improveWith", "blindCompare", "openSessionId"],
+          "properties": {
+            "draftWith": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/provider" }, "uniqueItems": true },
+            "critiqueWith": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/provider" }, "uniqueItems": true },
+            "checkWith": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/provider" }, "uniqueItems": true },
+            "improveWith": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/provider" }, "uniqueItems": true },
+            "blindCompare": { "type": "boolean", "default": true },
+            "openSessionId": { "type": ["string", "null"] }
+          }
+        }
+      }
+    },
+    "providerSettings": {
+      "type": "object", "additionalProperties": false,
+      "required": ["model", "models", "effort", "temperature", "maxTokens", "concurrency"],
+      "properties": {
+        "model": { "type": "string", "minLength": 1, "description": "Defaults: claude-opus-5-5, gpt-6-astra, gemini-pro-latest, grok-4.7" },
+        "models": { "type": "array", "items": { "type": "string" }, "description": "Last list from 'Test key' (S2 listModels), for the picker" },
+        "effort": { "type": "string" },
+        "temperature": { "type": ["number", "null"], "minimum": 0, "maximum": 2 },
+        "maxTokens": { "type": "integer", "minimum": 256, "maximum": 200000, "default": 32000 },
+        "concurrency": { "type": "integer", "minimum": 1, "maximum": 8, "default": 2 }
+      }
+    },
+    "canonDoc": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "kind", "name", "text", "on", "fileName", "addedAt", "updatedAt"],
+      "properties": {
+        "id": { "$ref": "common.schema.json#/$defs/id" },
+        "kind": { "const": "canon" },
+        "name": { "type": "string", "minLength": 1, "description": "Shown name; starts as the file name without extension" },
+        "text": { "type": "string", "minLength": 1, "description": "Full text exactly as read by S6, or as edited by the person. Never shortened by the app." },
+        "on": { "type": "boolean" },
+        "order": { "type": "integer", "minimum": 0, "description": "Position in the canon block; lower first" },
+        "fileName": { "type": "string" },
+        "addedAt": { "$ref": "common.schema.json#/$defs/time" },
+        "updatedAt": { "$ref": "common.schema.json#/$defs/time" }
+      }
+    },
+    "check": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "kind", "name", "instructions", "starter", "createdAt", "updatedAt"],
+      "properties": {
+        "id": { "$ref": "common.schema.json#/$defs/id" },
+        "kind": { "const": "check" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "instructions": { "type": "string", "minLength": 1, "description": "Plain-language description of what to look for" },
+        "starter": { "type": "boolean", "description": "true for the six starter checks; they can still be edited or deleted, and 'Restore starter checks' brings back any missing ones" },
+        "starterId": { "enum": ["wtf", "ai-tells", "canon-fidelity", "flattening", "dialogue-voice", "pov-knowledge"] },
+        "createdAt": { "$ref": "common.schema.json#/$defs/time" },
+        "updatedAt": { "$ref": "common.schema.json#/$defs/time" }
+      }
+    },
+    "promptDraft": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "kind", "text", "previous", "updatedAt"],
+      "properties": {
+        "id": { "const": "prompt" },
+        "kind": { "const": "prompt" },
+        "text": { "type": "string", "description": "What is in the prompt box now (F5)" },
+        "previous": { "type": ["string", "null"], "description": "The text before 'Use this prompt' replaced it, for Undo (F6)" },
+        "updatedAt": { "$ref": "common.schema.json#/$defs/time" }
+      }
+    },
+    "author": {
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["type", "provider", "model"], "properties": { "type": { "const": "model" }, "provider": { "$ref": "common.schema.json#/$defs/provider" }, "model": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "me" } } }
+      ]
+    },
+    "run": {
+      "description": "Anything a model produced: a draft's text, an improved prompt, a critique, a comparison, a check reply. While running, status is 'running' and text grows.",
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "provider", "model", "status", "text", "startedAt"],
+      "properties": {
+        "id": { "$ref": "common.schema.json#/$defs/id" },
+        "provider": { "$ref": "common.schema.json#/$defs/provider" },
+        "model": { "type": "string" },
+        "status": { "enum": ["queued", "running", "complete", "cut_off", "blocked", "stopped", "error"], "description": "A run found as queued or running when the app opens is changed to 'stopped' with warning 'Closed while running' (its text so far is kept)." },
+        "text": { "type": "string" },
+        "warning": { "type": ["string", "null"] },
+        "error": { "$ref": "common.schema.json#/$defs/callError" },
+        "usage": { "$ref": "common.schema.json#/$defs/usage" },
+        "servedModel": { "type": ["string", "null"] },
+        "ms": { "type": "integer", "minimum": 0 },
+        "startedAt": { "$ref": "common.schema.json#/$defs/time" },
+        "canonSent": { "$ref": "#/$defs/canonSent" }
+      }
+    },
+    "canonSent": {
+      "description": "Which canon went with this call, so the person can see it was sent in full (failure 2)",
+      "type": "array",
+      "items": { "type": "object", "additionalProperties": false, "required": ["id", "name", "chars"], "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "chars": { "type": "integer", "minimum": 0 } } }
+    },
+    "draft": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "label", "author", "text", "critiques", "checks"],
+      "properties": {
+        "id": { "$ref": "common.schema.json#/$defs/id" },
+        "label": { "type": "string", "pattern": "^[A-Z]{1,2}$", "description": "A, B, C ... in the order drafts were added; never reused within a session" },
+        "author": { "$ref": "#/$defs/author" },
+        "text": { "type": "string", "description": "For a model draft, equal to run.text. For my own draft, what I typed or pasted." },
+        "run": { "$ref": "#/$defs/run", "description": "Present for model drafts" },
+        "revisedFrom": {
+          "type": "object", "additionalProperties": false, "required": ["draftId", "usedIds"],
+          "properties": { "draftId": { "type": "string" }, "usedIds": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": "The critique runs and check results the revision was given" } }
+        },
+        "critiques": { "type": "array", "items": { "$ref": "#/$defs/run" } },
+        "checks": { "type": "array", "items": { "$ref": "#/$defs/checkResult" } }
+      }
+    },
+    "checkResult": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "checkId", "checkName", "checkInstructions", "run", "parsed"],
+      "properties": {
+        "id": { "$ref": "common.schema.json#/$defs/id" },
+        "checkId": { "type": "string" },
+        "checkName": { "type": "string", "description": "Copied at run time, so editing or deleting the check later doesn't change old results" },
+        "checkInstructions": { "type": "string" },
+        "run": { "$ref": "#/$defs/run" },
+        "parsed": { "description": "S8 output once the run is complete; null before that", "oneOf": [{ "type": "null" }, { "$ref": "S8-findings.schema.json#/$defs/result" }] },
+        "located": {
+          "description": "S9 output for each finding, same order as parsed.findings",
+          "type": "array", "items": { "$ref": "S9-locate.schema.json#/$defs/result" }
+        }
+      }
+    },
+    "session": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "kind", "title", "prompt", "createdAt", "updatedAt", "improvements", "drafts", "compares"],
+      "properties": {
+        "id": { "$ref": "common.schema.json#/$defs/id" },
+        "kind": { "const": "session" },
+        "title": { "type": "string", "minLength": 1, "description": "First 60 characters of the prompt, editable" },
+        "prompt": { "type": "string", "description": "The prompt the drafts were made from (copied when drafting starts)" },
+        "createdAt": { "$ref": "common.schema.json#/$defs/time" },
+        "updatedAt": { "$ref": "common.schema.json#/$defs/time" },
+        "improvements": { "type": "array", "items": { "$ref": "#/$defs/run" } },
+        "drafts": { "type": "array", "items": { "$ref": "#/$defs/draft" } },
+        "compares": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["blind", "draftIds", "run"],
+            "properties": { "blind": { "type": "boolean" }, "draftIds": { "type": "array", "items": { "type": "string" }, "minItems": 2 }, "run": { "$ref": "#/$defs/run" } }
+          }
+        }
+      }
+    },
+    "record": { "oneOf": [{ "$ref": "#/$defs/settings" }, { "$ref": "#/$defs/canonDoc" }, { "$ref": "#/$defs/check" }, { "$ref": "#/$defs/promptDraft" }, { "$ref": "#/$defs/session" }] }
+  }
+}

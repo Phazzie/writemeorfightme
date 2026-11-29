@@ -1,0 +1,14 @@
+data: {"id": "x", "model": "grok-4.7", "choices": [{"index": 0, "delta": {"role": "assistant", "reasoning_content": "SECRET THINKING"}}]}
+
+data: {"id": "x", "model": "grok-4.7", "choices": [{"index": 0, "delta": {"content": "Death leaned on the rail"}}]}
+
+data: {"id": "x", "model": "grok-4.7", "choices": [{"index": 0, "delta": {"content": "ing and counted the cards twice. "}}]}
+
+data: {"id": "x", "model": "grok-4.7", "choices": [{"index": 0, "delta": {"content": "\u201cTwo hundred,\u201d Immanuel said \u2014 "}}]}
+
+data: {"id": "x", "model": "grok-4.7", "choices": [{"index": 0, "delta": {"content": "and that was that\u2026"}}]}
+
+data: {"id": "x", "model": "grok-4.7", "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}
+
+data: {"id": "x", "model": "grok-4.7", "choices": [], "usage": {"prompt_tokens": 2100, "completion_tokens": 280, "prompt_tokens_details": {"cached_tokens": 1900}}}
+

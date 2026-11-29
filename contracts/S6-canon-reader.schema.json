@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "S6-canon-reader.schema.json",
+  "title": "S6: canon file -> text reader",
+  "description": "Input: one browser File (name, bytes). Accepts .md, .markdown, .txt (UTF-8, with or without BOM) and .docx. The only changes made to the text: a leading BOM is removed and \\r\\n / \\r become \\n. Nothing is trimmed, shortened, summarised or reflowed (failure 2). For .docx: every paragraph of the main document becomes one line, in order, including table cells (one per line) and text inside tracked insertions; tabs become \\t, line breaks become \\n; deleted tracked text, comments, headers and footers are left out.",
+  "$defs": {
+    "result": {
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false, "required": ["ok", "name", "fileName", "text", "chars", "words"],
+          "properties": {
+            "ok": { "const": true },
+            "name": { "type": "string", "minLength": 1, "description": "File name without its extension" },
+            "fileName": { "type": "string" },
+            "text": { "type": "string", "minLength": 1 },
+            "chars": { "type": "integer", "minimum": 1 },
+            "words": { "type": "integer", "minimum": 0 },
+            "note": { "type": "string", "description": "Plain words shown after upload when something was left out on purpose, e.g. 'Comments and tracked deletions in the Word file were not included.'" }
+          }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["ok", "fileName", "error"],
+          "properties": {
+            "ok": { "const": false },
+            "fileName": { "type": "string" },
+            "error": {
+              "type": "string", "minLength": 1,
+              "description": "Plain words. Cases: unsupported type ('.pdf files can't be read. Save it as .docx or .txt and upload that.'), old .doc ('Save it as .docx in Word and upload that.'), empty file or no text found, damaged .docx, text that isn't UTF-8 ('Save it as UTF-8 text.')."
+            }
+          }
+        }
+      ]
+    }
+  }
+}

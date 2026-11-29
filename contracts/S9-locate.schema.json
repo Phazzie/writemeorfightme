@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "S9-locate.schema.json",
+  "title": "S9: finding quote -> draft locator",
+  "description": "Input: (quote, draftText). Finds the quote in the draft. Allowed differences, and only these: curly vs straight quotes and apostrophes; en/em dash vs hyphen vs double hyphen; '...' vs the ellipsis character; any run of whitespace vs any other run; a quote that starts or ends with quotation marks or ellipsis the draft doesn't have there. Case must match. Words must match. If the quote appears more than once, the first is returned with count. If the quote is empty or shorter than 3 characters after normalising, found is false (failure 4: never highlight words that aren't there).",
+  "$defs": {
+    "result": {
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false, "required": ["found", "start", "end", "exact", "count"],
+          "properties": {
+            "found": { "const": true },
+            "start": { "type": "integer", "minimum": 0, "description": "Index in the ORIGINAL draft text (JavaScript string index)" },
+            "end": { "type": "integer", "minimum": 1, "description": "Exclusive. draftText.slice(start, end) is what gets highlighted" },
+            "exact": { "type": "boolean", "description": "true if the quote matched with no allowed differences" },
+            "count": { "type": "integer", "minimum": 1 }
+          }
+        },
+        { "type": "object", "additionalProperties": false, "required": ["found"], "properties": { "found": { "const": false } } }
+      ]
+    }
+  }
+}

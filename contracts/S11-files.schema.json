@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "S11-files.schema.json",
+  "title": "S11: workspace -> files and back",
+  "description": "No file written by the app ever contains a saved key (S5), checked by scanning the output for each saved key's value before download; if one is found the download is refused with a message. Imports never delete anything: a record whose id already exists is replaced only after the person confirms ('Replace 3 existing items?'), new ones are added.",
+  "$defs": {
+    "backup": {
+      "type": "object", "additionalProperties": false,
+      "required": ["app", "kind", "version", "exportedAt", "records"],
+      "properties": {
+        "app": { "const": "write-me-or-fight-me" },
+        "kind": { "const": "backup" },
+        "version": { "const": 1 },
+        "exportedAt": { "$ref": "common.schema.json#/$defs/time" },
+        "records": { "type": "array", "items": { "$ref": "S4-workspace.schema.json#/$defs/record" }, "description": "Every record in S4. File name: write-me-or-fight-me-backup-YYYY-MM-DD.json" }
+      }
+    },
+    "checksFile": {
+      "type": "object", "additionalProperties": false,
+      "required": ["app", "kind", "version", "checks"],
+      "properties": {
+        "app": { "const": "write-me-or-fight-me" },
+        "kind": { "const": "checks" },
+        "version": { "const": 1 },
+        "checks": { "type": "array", "minItems": 1, "items": { "type": "object", "additionalProperties": false, "required": ["name", "instructions"], "properties": { "name": { "type": "string", "minLength": 1 }, "instructions": { "type": "string", "minLength": 1 } } } }
+      },
+      "description": "Imported checks always become new checks (new ids, starter false). A name already in use gets ' (2)', ' (3)'... added."
+    },
+    "importResult": {
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["ok", "added", "replaced"], "properties": { "ok": { "const": true }, "added": { "type": "integer", "minimum": 0 }, "replaced": { "type": "integer", "minimum": 0 } } },
+        { "type": "object", "additionalProperties": false, "required": ["ok", "error"], "properties": { "ok": { "const": false }, "error": { "type": "string", "minLength": 1, "description": "Plain words: not JSON, not a Write Me or Fight Me file, newer version, or which record is damaged. Nothing is imported when this happens." } } }
+      ]
+    },
+    "sessionMarkdown": {
+      "description": "Session export, file name <session title as slug>.md. Sections in this order: '# <title>', the date, '## Prompt' with the prompt, then for each draft '## Draft <label>: <author>' with its text and any warning, its critiques as '### Critique by <provider> (<model>)', its checks as '### Check: <name> (<provider>)' with verdict, summary and each finding as quote / problem / fix / severity and '(not found in draft)' where S9 said so; then '## Comparisons'. Draft and critique text is copied unchanged."
+    }
+  }
+}

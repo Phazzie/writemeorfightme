@@ -1,0 +1,21 @@
+event: response.created
+data: {"type": "response.created", "response": {"id": "resp_x", "model": "gpt-6-astra", "status": "in_progress"}}
+
+event: response.reasoning_summary_text.delta
+data: {"type": "response.reasoning_summary_text.delta", "delta": "SECRET THINKING"}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "delta": "Death leaned on the rail"}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "delta": "ing and counted the cards twice. "}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "delta": "\u201cTwo hundred,\u201d Immanuel said \u2014 "}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "delta": "and that was that\u2026"}
+
+event: response.completed
+data: {"type": "response.completed", "response": {"id": "resp_x", "model": "gpt-6-astra", "status": "completed", "usage": {"input_tokens": 2100, "output_tokens": 300, "input_tokens_details": {"cached_tokens": 1800}, "output_tokens_details": {"reasoning_tokens": 40}}}}
+
