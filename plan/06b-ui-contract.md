@@ -69,7 +69,7 @@ The end-to-end test finds things only by these `data-testid`s and labels. Builde
 | --- | --- | --- |
 | `session-item-<id>` | row | title, date, "N drafts" |
 | `session-open-<id>` / `session-rename-<id>` / `session-delete-<id>` / `session-export-<id>` | buttons | "Open" / "Rename" / "Delete" / "Export Markdown" |
-| `session-title-input` | input shown while renaming | — |
+| `session-title-input` | input shown while renaming; saves on Enter or blur | — |
 
 ## Studio
 

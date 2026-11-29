@@ -36,6 +36,7 @@ Signatures: `export function createServer({ root, version }) → http.Server`; `
 - 4. Serve the file with the content-type for its extension, `Cache-Control: no-store`, and the S1 Content-Security-Policy on every response including errors.
 - 5. `start`: listen on 127.0.0.1. On EADDRINUSE, fetch `http://127.0.0.1:<port>/api/ping`: if it is this app, return `alreadyRunning`; else throw an error whose message is the S1 plain sentence.
 - 6. `url` is always `http://localhost:<port>`. If `open`, call `opener(url)` once (after listening, or when already running), ignoring any error it throws.
+Details: `start` reads `version` from the `package.json` next to `server.js`. The port-taken sentence uses the actual port number in place of 5177.
 Promises:
 - P-server-1: `GET /` returns `public/index.html` with `text/html`.
 - P-server-2: `GET /js/app.js` returns `text/javascript`.
@@ -55,6 +56,7 @@ For: double-click start on Windows.
 - 1. `cd /d "%~dp0"`; check `where node`; if missing, print the S12 message, `start https://nodejs.org`, `pause`, exit.
 - 2. Check the major version with `node -e "process.exit(+process.versions.node.split('.')[0] < 22 ? 1 : 0)"`; if old, print the S12 message with the output of `node -v`, pause, exit.
 - 3. Run `node server.js --open`; if it exits with an error, `pause` so the message stays readable.
+Details: the first line after `@echo off` is `cd /d "%~dp0"`.
 Promises:
 - P-bat-1: every line ends in CRLF.
 - P-bat-2: it contains the two S12 messages exactly (the old-Node one with `node -v` output in place of `<output of node -v>`).
@@ -73,6 +75,7 @@ Signatures: `uid() → string`; `nowIso() → string`; `wordCount(text) → numb
 - 3. `wordCount`: count runs of non-space characters; empty or spaces only → 0.
 - 4. `slug`: lower-case, letters and digits kept, every other run becomes one `-`, trimmed of `-`, at most 60 characters, empty → `session`.
 - 5. `lastFour`: `"…" + last 4 characters`, or `""` for no key.
+Details: `lastFour` gives `""` for `""`, `null` and `undefined`. `uid()` is exactly 16 characters.
 Promises:
 - P-text-1: `uid()` matches the S4 id pattern and 1,000 calls give 1,000 different values.
 - P-text-2: `labelFor(0)="A"`, `labelFor(25)="Z"`, `labelFor(26)="AA"`, `labelFor(701)="ZZ"`.
@@ -91,6 +94,7 @@ Signatures: `export const PROVIDERS` (object keyed by id), `export const PROVIDE
 - 1. For each: `label` (Claude, OpenAI, Gemini, Grok), `company` (Anthropic, OpenAI, Google, xAI), `host` (the S3 base URL), `defaultModel`, `efforts` (from S3, first entry `""` for default), `temperature` (false for Anthropic), `keyPage` (where to get a key), `keyLooksLike` (sk-ant-, sk-, AIza, xai-).
 - 2. Default models: claude-opus-5-5, gpt-6-astra, gemini-pro-latest, grok-4.7.
 - 3. Frozen with `Object.freeze` so nothing changes it at run time.
+Details: `host` is the origin with no trailing slash, e.g. `https://api.anthropic.com`, `https://generativelanguage.googleapis.com`. `temperature` is `true` for OpenAI, Gemini and xAI.
 Promises:
 - P-registry-1: exactly the four ids, in that order.
 - P-registry-2: each host is the S3 host; each default model as listed; Anthropic has `temperature: false`.
@@ -103,6 +107,7 @@ Signatures: `buildRequest(callRequest) → { url, method, headers, body }` (body
 - 2. Place canon first and task instructions second in the provider's system slot; leave the slot out when both are empty; leave canon out when empty.
 - 3. Add length limit, streaming fields, effort (only when not empty) and temperature (only when not null and the provider supports it).
 - 4. For Gemini strip a leading `models/` and URL-encode the model.
+Details: headers are exactly the S3 "All headers" rows (lower-case names). Bodies follow the S3 Requests table: user text, length limit and streaming fields always present.
 Promises:
 - P-request-1: for each provider the URL, method and headers equal the S3 table (snapshot per provider).
 - P-request-2: the key appears in exactly one header and nowhere in the URL or body.
@@ -120,6 +125,7 @@ Signatures: `async function* readSSE(readableStream) → yields { event, data }`
 - 1. Decode bytes as UTF-8 with streaming, so a character split across chunks comes out whole.
 - 2. Normalise `\r\n` and `\r` to `\n`; split on blank lines; within a block, join `data:` lines with `\n`, take `event:`, skip comments (`:`) and unknown fields.
 - 3. At end of stream, emit a final block that had no trailing blank line.
+Details: a block with no `event:` line has `event: "message"`. One space after the colon is removed, as in standard SSE. `parseEventBlock` returns `null` for a block with no `data:` line.
 Promises:
 - P-sse-1: every fixture in `contracts/fixtures/*.sse`, fed in one chunk, yields the same events as fed one byte at a time.
 - P-sse-2: an em dash or curly quote split across two chunks comes out whole.
@@ -135,6 +141,7 @@ Signatures: `newState() → state`; `readEvent(provider, event, state) → { tex
 - 3. `finish`: if not `ended` → status `error`, errorKind `stream_broken`. (A Gemini chunk with `promptFeedback.blockReason` and no candidates counts as ended.) Else map the stop reason with the S3 stop table to complete / cut_off / blocked; unknown reasons → cut_off with a warning naming the raw reason. Warnings are the plain sentences in step 6's message list (below).
 - 4. In-stream errors (Anthropic `error` event, OpenAI `response.failed` / `error`, Gemini `error`, xAI `error`) → `{ error: <that event's JSON> }`.
 - 5. Warnings are the cut-off / blocked / unknown-stop rows of the message table: message and action joined with one space.
+Details: `<reason>` in the blocked warning is the provider's raw stop reason (e.g. `refusal`, `content_filter`, `SAFETY`), `refusal` for OpenAI refusal text, and the `blockReason` for a Gemini blocked prompt. `finish` also returns `stopReason` (raw, or null) and `servedModel` (or null). xAI in-stream errors have the HTTP body shape `{code, error: "<text>"}`.
 Promises:
 - P-stream-1: for every fixture in `contracts/fixtures/streams.json`, the joined text equals the index. For fixtures whose expected status is not `error`, `finish` gives that status. For `*.broken`, `finish` gives status `error` with errorKind `stream_broken`. For the two mid-stream error fixtures (`anthropic.midstream_error`, `openai.failed`), `readEvent` returns `{ error }` with the provider's error payload (the kinds are proved by P-errors-7 and P-caller-13).
 - P-stream-2: "SECRET THINKING" never appears in any text from any fixture.
@@ -149,6 +156,7 @@ Signatures: `classifyError(provider, status, bodyText, { key, model }) → callE
 - 1. Parse `bodyText` as JSON whatever its label; unwrap a one-item array (Gemini); pull out the provider's message and code fields per S3.
 - 2. Choose the kind from the S3 error table, checking body fields before falling back on status.
 - 3. `makeError` fills `message` and `action` from the message table at the end of this file (`<Label>`, `<Company>` from the registry, `<model>`, `<status>`); `detail` = provider message with every occurrence of the key replaced by `[key removed]`, then trimmed to 600 characters (only when the key is at least 8 characters, so an empty key never changes the text); `retryable` true for rate_limit, server, overloaded, network.
+Details: the xAI "rate" test ignores case. A connection that drops after text has arrived is `stream_broken`.
 Promises:
 - P-errors-1: every sample in `contracts/fixtures/errors.json`, classified with its own `key`, gives its `expect_kind`.
 - P-errors-7: `streamError` maps the two mid-stream fixtures (`anthropic.midstream_error`, `openai.failed`) to overloaded and server with status 0.
@@ -156,7 +164,7 @@ Promises:
 - P-errors-9: messages containing `<model>` show the model passed in.
 - P-errors-2: a body that is not JSON still gives a callError, with the raw text (trimmed) as detail.
 - P-errors-3: if the body contains the key, `detail` does not.
-- P-errors-4: message and action are never empty and name the provider by its label.
+- P-errors-4: message and action are never empty, and name the provider by its label (except too_long, whose message names the model).
 - P-errors-5: `retryable` is true exactly for rate_limit, server, overloaded, network.
 - P-errors-6: the result matches the common callError schema.
 
@@ -166,6 +174,7 @@ Signature: `parseModelList(provider, json) → string[]`.
 - 1. Anthropic, OpenAI, xAI: `data[].id`. Gemini: `models[]` with `generateContent` in `supportedGenerationMethods`, `name` without `models/`.
 - 2. Drop empty and duplicate ids.
 - 3. Sort alphabetically.
+Details: none beyond the steps.
 Promises:
 - P-models-1: each provider's sample list gives the expected ids.
 - P-models-2: Gemini embedding-only models are left out.
@@ -181,6 +190,7 @@ Signature: `createCaller({ fetch, sleep, clock, setTimer, clearTimer, getConcurr
 - 5. `stop(callId)`: abort; the call resolves within 1 s as `stopped` with its text so far. A queued call that is stopped never starts.
 - 6. Always free the slot (also after errors), so the next queued call starts.
 - 7. `listModels`: `buildListRequest` → fetch → `parseModelList`, or `{ok:false, error}`.
+Details: `setTimer(fn, ms)` returns a handle; `clearTimer(handle)` cancels it. `getConcurrency(provider)` returning nothing means 2. A retry-after wait is capped at 60 s. `listModels` reads the body with `await res.text()` then `JSON.parse`.
 Promises:
 - P-caller-1: events come in the order queued, started, text…, done, and `done.result` matches the common callResult schema.
 - P-caller-2: with concurrency 2, a third call to the same provider waits until one finishes, while a call to another provider starts at once.
@@ -205,6 +215,7 @@ Signature: `formatCanon(docs) → string`.
 - 1. No docs → `""`.
 - 2. Wrap each doc text unchanged in `<document title="…">` (double quotes in the name become single quotes), in the given order.
 - 3. Output = `CANON_HEADER` (from `06c-wording.md`, exported from this file) + `\n\n<canon>\n` + the documents joined by `\n\n` + `\n</canon>`.
+Details: each document is `<document title="{name}">\n{text}\n</document>`.
 Promises:
 - P-canon-1: each doc's text appears in the output exactly once, byte for byte, in order (tested with a 2 MB text, text containing `</document>`, and Unicode).
 - P-canon-2: `formatCanon([])` is `""`.
@@ -244,6 +255,7 @@ Signature: `readFindings(text) → S8 result`.
 - 1. Try the whole text as JSON; else strip ```` ``` ```` fences; else scan for the first balanced `{…}` (respecting strings and escapes) that parses and has a `findings` array.
 - 2. Map verdict and severity words per S8; drop findings with no issue (count them in `skipped`); keep quotes exactly.
 - 3. Nothing found → `{ok:false, error}` with the S8 sentence.
+Details: verdict and severity words are matched ignoring case. A finding with no `fix` gets `""`; a reply with no `summary` gets `""`. A JSON reply with no `findings` array is not readable (`ok:false`).
 Promises:
 - P-findings-1: plain JSON, fenced JSON, and JSON with words before and after all give the same result.
 - P-findings-2: quotes are returned byte for byte, including curly quotes and escaped characters.
@@ -257,6 +269,7 @@ Signature: `locateQuote(quote, draft) → S9 result`.
 - 1. Normalise both texts with the S9 allowed differences, keeping a map from each normalised character back to its position in the original draft.
 - 2. Trim quotation marks and ellipses from the ends of the normalised quote; under 3 characters → not found.
 - 3. Find the first match and count all; map start and end back to the original draft.
+Details: characters trimmed from the ends of the quote: spaces, `"` `'` `“` `”` `‘` `’` `«` `»`, `…` and `...`. `exact` is true only when the quote, untrimmed, appears in the draft character for character.
 Promises:
 - P-locate-1: an exact quote returns its exact position and `exact: true`.
 - P-locate-2: curly/straight quotes, dash forms, `...` vs `…` and whitespace differences still match, and `draft.slice(start,end)` is the draft's own wording of that passage.
@@ -270,6 +283,7 @@ Signatures: `renderMarkdown(text) → string`; `safeMarkdown(text) → Object.fr
 - 1. Escape everything.
 - 2. Split into blocks and turn the allowed S10 forms into tags, block by block (fenced code first, then headings, quotes, lists, rules, paragraphs).
 - 3. Inside each non-code block, apply inline forms (code spans first so their contents stay literal, then strong, em, links as text with address, images as alt text); join blocks with newlines.
+Details: list items start with `-`, `*`, `+` or `1.`; a nested item is indented by 2 or more spaces. A link `[text](address)` becomes `text (address)`; an image `![alt](address)` becomes `alt`.
 Promises:
 - P-markdown-1: `<script>`, `<img onerror=…>`, `javascript:` links and raw HTML come out as visible text, never as tags.
 - P-markdown-2: the output contains only tags from the S10 list and no `=` inside any tag (checked over a set of hostile inputs and every critique in the e2e test).
@@ -286,6 +300,7 @@ Signature: `openWorkspace(indexedDB, { persist } = {}) → Promise<{ get(id), pu
 - 2. `put`: reject a record that contains a property named `key`, `apiKey` or `keys` anywhere; otherwise store a structured clone.
 - 3. `recoverInterrupted`: in every session and in the prompt record's `improvements`, change runs left `queued`/`running` to `stopped` with warning "Closed while running", keeping their text.
 - 4. If IndexedDB can't open, reject with the plain sentence "The browser won't let this page save. Turn off private browsing or allow site data, then reload." (shown by the app; never silently runs without saving).
+Details: "can't open" covers an open error event, `open` throwing, and `indexedDB` being missing; each rejects with an `Error` carrying the sentence. In P-workspace-9, `reason` is the browser error's `message` (or its `name` if the message is empty) without a trailing full stop.
 Promises:
 - P-workspace-1: a record put, then the database closed and reopened, comes back equal.
 - P-workspace-2: `all("session")` returns only sessions.
@@ -302,6 +317,7 @@ Signature: `createKeyStore({ local, session }) → { get(provider), getAll(), se
 - 1. Read `wmofm.rememberKeys` (default true); keys from `local` or `session` storage item `wmofm.keys` accordingly.
 - 2. `set`: trim; empty → clear; save to the chosen storage.
 - 3. `setRemember(false)`: move keys to `session` and delete the `local` item; `true`: move back.
+Details: `get` for a provider with no key returns `undefined`. Switching remember back on moves keys to `local` and removes the `session` item.
 Promises:
 - P-keys-1: set then get returns the trimmed key; empty set clears it.
 - P-keys-2: with remember off, `local` storage holds no key at all after any sequence of calls.
@@ -319,6 +335,7 @@ Signature: `readDocx(arrayBuffer) → Promise<{ text, note? }>`; it throws (any 
 - 2. Walk the XML: paragraphs `w:p` → lines; `w:t` text; `w:tab` → `\t`; `w:br`/`w:cr` → `\n`; table cells one per line; text inside `w:ins` kept; `w:del` / `w:delText` and comments left out; inside `mc:AlternateContent` only `mc:Choice` is read (so text boxes aren't doubled); XML entities decoded.
 - 3. Footnotes (`word/footnotes.xml`) and endnotes (`word/endnotes.xml`), when they have text, are added after the body under a line `--- Footnotes ---` / `--- Endnotes ---`, skipping Word's built-in separator notes.
 - 4. Set `note` naming everything left out or changed: tracked deletions, comments, headers and footers (if the file has any), automatic list numbering (if any paragraph has `w:numPr`), and that footnotes/endnotes were moved to the end.
+Details: `w:tab` becomes `\t` only inside a run (`w:r`); tab-stop settings are ignored. The text has no trailing newline. Notes come after the body as `\n\n--- Footnotes ---\n` then one line per note, then the same for endnotes (footnotes first). "Has headers/footers" means the zip has `word/header*.xml` or `word/footer*.xml` with any text.
 Promises:
 - P-docx-1: a real Word file made for the test gives its paragraphs, in order, exactly.
 - P-docx-2: tabs, line breaks, tables, `&amp;` and Unicode come through as stated.
@@ -332,6 +349,7 @@ Signature: `readCanonFile(file) → Promise<S6 result>`.
 - 1. Choose by extension (lower case): `.md`/`.markdown`/`.txt` → UTF-8 decode with `fatal: true`; `.docx` → `readDocx`; `.doc`, `.pdf` and anything else → the S6 error.
 - 2. Remove a leading BOM; convert `\r\n`/`\r` to `\n`; nothing else.
 - 3. Empty or whitespace-only text → the S6 error. Return name, text, chars, words.
+Details: `chars` is the string's `length`. `<file>` in sentences is the full file name with extension.
 Promises:
 - P-reader-1: a .md or .txt file's text comes back identical except BOM and line endings.
 - P-reader-2: .docx goes through `readDocx`.
@@ -343,6 +361,7 @@ Signatures: `makeBackup(records, savedKeys, now) → string`; `readBackup(text, 
 - 1. Make the S11 object, `JSON.stringify` with 2-space indent, then refuse (throw the plain sentence) if `containsKey`.
 - 2. Read: parse JSON, check `app`, `kind`, `version`, validate each record's required fields; any problem → `{ok:false, error}` naming it, and nothing imported.
 - 3. Markdown export in the S11 order, with a status line for every run that isn't complete; then refuse if `containsKey`.
+Details: `existingIds` and `existingNames` are arrays. In the damaged-record sentence `<n>` counts from 1 and `<what is missing>` is "no <field>" for the first missing required field. "(not found in draft)" goes at the end of the finding's quote line.
 Promises:
 - P-files-1: a backup read back gives the same records.
 - P-files-2: if any saved key's value is inside the output, `makeBackup`, `makeChecksFile` and `sessionToMarkdown` refuse with a plain sentence.
@@ -366,6 +385,7 @@ Signatures: `newSession(prompt, now) → session`; `newRun(provider, model, now,
 - 3. `updateRun` finds the run anywhere in the session (a draft's run, critiques, checks' runs, compares) by id, applies the event, and for a draft's run sets `draft.text = run.text`; updates `updatedAt`.
 - 3b. `feedbackFor`: for each used id in order: a critique run → `{source: "Critique by <Label> (<model>)", text}`; a check result → `{source: "Check: <name> (<Label>)", text}` where text is one block per finding `Quote: {quote}\nProblem: {issue}\nFix: {fix}`, blocks joined by `\n\n` (no verdict or summary), leaving out findings whose quote was not found in the draft (an empty quote is kept, written as `Quote: (about something missing)`). `<Label>` is the registry label.
 - 4. Never changes a draft's text once complete; a revision is always a new draft with `revisedFrom`.
+Details: `newRun` starts with status `queued`, empty text. Titles: line breaks (`\r\n`, `\n`, `\r`) become spaces first, then the first 60 characters are taken. `removeDraft` keeps comparisons (they stay as they were).
 Promises:
 - P-session-1: labels go A, B, C… and are not reused after a draft is deleted.
 - P-session-2: every function returns a new object and leaves its input unchanged.
@@ -397,6 +417,7 @@ Steps:
 - 9. `rerun(runId)`: runs the same task again as a new run placed next to the old one (a draft gets a new column with a new label and the same author; a critique, check, compare or improvement is added beside the old one). The old run is never changed.
 - 10. `stop(runId)` / `stopAll()` pass to the caller; they work for every kind of run.
 - 11. `renameSession` and `deleteSession` change the in-memory copy (if held) and the saved record together; deleting a session with live runs stops them first.
+Details: revise uses the draft's own provider and model, with that provider's current effort, max length and temperature from settings. Every rerun sets `rerunOf` to the old run's id and rebuilds the same task from the same inputs with the current canon. `updateSettings(fn)`: `fn` gets a copy and returns the new settings. `runIds` and `recordIds` are arrays. Text inputs are trimmed before the empty check. When several inputs are wrong, the first sentence in the actions table order is returned. A critique makes one run per selected draft per chosen provider; a check one per draft per check per provider.
 Promises:
 - P-actions-1: drafting with 4 providers starts 4 calls without waiting for any to finish, and one provider failing still leaves the other three complete.
 - P-actions-2: every call gets the full canon block of the active docs, in S4 order, and the run records which docs went with their sizes.
@@ -461,6 +482,7 @@ Saving while typing: the prompt box, own-draft box, check name and instructions,
 - studio: prompt box, Improve with chips per provider and "Use this prompt" / Undo; Generate drafts and More drafts with provider chips; draft columns (label, author, model, status, words, time, tokens, "Canon sent: N documents, X characters", warning in plain words, Stop, Run again, Delete); Add my own draft (box saved as you type); Critique / Compare (blind toggle) / Run checks with check picker; every critique, check, compare and improvement shows its own status, Stop and Run again; findings list per draft with severity, quote, problem, fix, and a "not found in draft" or "about something missing" tag; clicking a found finding highlights it in the draft (`<mark>` placed with S9 positions over plain text); Revise from selected whole critiques and check results.
 - While runs stream, the studio redraws at most once per animation frame and only the columns whose runs changed; it never rebuilds the prompt box or the own-draft box while someone is typing in them.
 Steps (all screens): 1. read state; 2. build with `h()`; 3. wire buttons to `actions` / `workspace` / `keys`; 4. on change, save and re-render the screen.
+Details: counts use the singular for one ("1 document", "1 draft", "1 word"). Renaming a session saves on Enter or when the box loses focus. A draft I wrote has no run, so its column has no status, meta, canon, Stop or Run again parts; its title shows "Draft E · Me". At 1280 px wide or more, up to four draft columns sit in one row. Times in `X-meta`: under 10 s with one decimal ("4.2 s"), otherwise whole seconds ("41 s").
 Promises (proved in the e2e test, step 10):
 - P-ui-1: with no keys saved the app opens on Settings; with any key it opens on Studio.
 - P-ui-2: a saved key is never shown in full again and never appears in the page's HTML.
