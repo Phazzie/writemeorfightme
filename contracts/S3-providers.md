@@ -33,7 +33,18 @@ All four send Server-Sent Events. Lines may end in `\n` or `\r\n`. An event can 
 | Gemini | `candidates[0].content.parts[].text` where `thought` is not true | parts with `thought: true` | `usageMetadata` (promptTokenCount, candidatesTokenCount + thoughtsTokenCount, cachedContentTokenCount) | `modelVersion` | connection closes after a chunk with `candidates[0].finishReason` |
 | xAI | `choices[0].delta.content` | `choices[0].delta.reasoning_content` | last chunk `usage` (prompt_tokens, completion_tokens, prompt_tokens_details.cached_tokens) | `model` | `data: [DONE]`; stop reason in `choices[0].finish_reason` |
 
-If the stream closes before the "End" marker, the result is status `error` with kind `stream_broken`, and the text so far is kept (failure 3).
+If the stream closes before the "End" marker, or no bytes arrive for 180 seconds, the result is status `error` with kind `stream_broken`, and the text so far is kept (failures 3 and 6).
+
+Usage numbers (docs), so every provider means the same thing:
+
+| Field | Anthropic | OpenAI | Gemini | xAI |
+| --- | --- | --- | --- | --- |
+| input (all prompt tokens, cached or not) | input_tokens + cache_read_input_tokens + cache_creation_input_tokens | input_tokens | promptTokenCount | prompt_tokens |
+| output (including hidden reasoning) | output_tokens | output_tokens | candidatesTokenCount + thoughtsTokenCount | completion_tokens |
+| cacheRead | cache_read_input_tokens | input_tokens_details.cached_tokens | cachedContentTokenCount | prompt_tokens_details.cached_tokens |
+| cacheWrite | cache_creation_input_tokens | 0 | 0 | 0 |
+
+Missing numbers count as 0. Expected numbers for each `*.complete` fixture are in `fixtures/streams.json`.
 
 ## Stop reasons → status (docs)
 
@@ -60,6 +71,17 @@ Error bodies are read by trying JSON first whatever the content-type says (OpenA
 | server | other 5xx | other 5xx | other 5xx | other 5xx | docs |
 | bad_request | any other 4xx | any other 4xx | any other 4xx | any other 4xx | docs |
 | network | fetch throws (no HTTP answer) | same | same | same | — |
+
+Errors that arrive inside a stream (after a 200) have status 0 and are mapped by their type or code (docs):
+
+| Provider | Where | Mapping |
+| --- | --- | --- |
+| Anthropic | `error` event, `error.type` | `overloaded_error` → overloaded; `rate_limit_error` → rate_limit; `api_error` → server; `authentication_error` → bad_key; `permission_error` → no_access; `not_found_error` → no_model; anything else → bad_request |
+| OpenAI | `response.failed` → `response.error.code`; `error` event → `code` | `server_error` → server; `rate_limit_exceeded` → rate_limit; `insufficient_quota` → out_of_credit; `context_length_exceeded` → too_long; anything else → bad_request |
+| Gemini | chunk with `error` | same status-word rules as the table above, using `error.status` (`UNAVAILABLE` → overloaded, `RESOURCE_EXHAUSTED` → rate_limit, `INTERNAL` → server, else bad_request) |
+| xAI | chunk with `error` | message mentions "rate" → rate_limit; else server |
+
+The `retry-after` header can only be read by the page if the provider exposes it (xAI exposes all headers: **probe**; the others: unknown). When it can't be read, the waits are 3 s then 10 s. Checked at step 21.
 
 Error bodies:
 - Anthropic `{type: "error", error: {type, message}, request_id}` (probe)

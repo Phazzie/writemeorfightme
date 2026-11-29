@@ -1,116 +1,142 @@
 {
- "about": "Sample streamed replies written from each provider's docs (not seen live). Each .sse file is what the provider would send; this index says what the model caller must report for it. Text never includes SECRET THINKING.",
- "expect": {
-  "anthropic.complete": {
-   "status": "complete",
-   "source": "docs",
-   "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026"
-  },
-  "anthropic.cut_off": {
-   "status": "cut_off",
-   "source": "docs",
-   "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026"
-  },
-  "anthropic.refusal": {
-   "status": "blocked",
-   "source": "docs",
-   "text": "I can"
-  },
-  "anthropic.broken": {
-   "status": "error",
-   "source": "docs",
-   "errorKind": "stream_broken",
-   "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026"
-  },
-  "anthropic.midstream_error": {
-   "status": "error",
-   "source": "docs",
-   "errorKind": "overloaded",
-   "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026"
-  },
-  "openai.complete": {
-   "status": "complete",
-   "source": "docs",
-   "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026"
-  },
-  "openai.cut_off": {
-   "status": "cut_off",
-   "source": "docs",
-   "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026"
-  },
-  "openai.content_filter": {
-   "status": "blocked",
-   "source": "docs",
-   "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026"
-  },
-  "openai.refusal": {
-   "status": "blocked",
-   "source": "docs",
-   "text": "I can\u2019t help with that."
-  },
-  "openai.failed": {
-   "status": "error",
-   "source": "docs",
-   "errorKind": "server",
-   "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026"
-  },
-  "openai.broken": {
-   "status": "error",
-   "source": "docs",
-   "errorKind": "stream_broken",
-   "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026"
-  },
-  "gemini.complete": {
-   "status": "complete",
-   "source": "docs",
-   "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026"
-  },
-  "gemini.cut_off": {
-   "status": "cut_off",
-   "source": "docs",
-   "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026"
-  },
-  "gemini.safety": {
-   "status": "blocked",
-   "source": "docs",
-   "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026"
-  },
-  "gemini.other": {
-   "status": "cut_off",
-   "source": "docs",
-   "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026"
-  },
-  "gemini.prompt_blocked": {
-   "status": "blocked",
-   "source": "docs",
-   "text": ""
-  },
-  "gemini.broken": {
-   "status": "error",
-   "source": "docs",
-   "errorKind": "stream_broken",
-   "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026"
-  },
-  "xai.complete": {
-   "status": "complete",
-   "source": "docs",
-   "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026"
-  },
-  "xai.cut_off": {
-   "status": "cut_off",
-   "source": "docs",
-   "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026"
-  },
-  "xai.content_filter": {
-   "status": "blocked",
-   "source": "docs",
-   "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026"
-  },
-  "xai.broken": {
-   "status": "error",
-   "source": "docs",
-   "errorKind": "stream_broken",
-   "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026"
+  "about": "Sample streamed replies written from each provider's docs (not seen live). Each .sse file is what the provider would send; this index says what the model caller must report for it. Text never includes SECRET THINKING.",
+  "expect": {
+    "anthropic.complete": {
+      "status": "complete",
+      "source": "docs",
+      "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026",
+      "usage": {
+        "input": 2120,
+        "output": 321,
+        "cacheRead": 2000,
+        "cacheWrite": 0
+      }
+    },
+    "anthropic.cut_off": {
+      "status": "cut_off",
+      "source": "docs",
+      "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026"
+    },
+    "anthropic.refusal": {
+      "status": "blocked",
+      "source": "docs",
+      "text": "I can"
+    },
+    "anthropic.broken": {
+      "status": "error",
+      "source": "docs",
+      "errorKind": "stream_broken",
+      "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026"
+    },
+    "anthropic.midstream_error": {
+      "status": "error",
+      "source": "docs",
+      "errorKind": "overloaded",
+      "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026",
+      "note": "mid-stream error: error.type overloaded_error -> overloaded, status 0"
+    },
+    "openai.complete": {
+      "status": "complete",
+      "source": "docs",
+      "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026",
+      "usage": {
+        "input": 2100,
+        "output": 300,
+        "cacheRead": 1800,
+        "cacheWrite": 0
+      }
+    },
+    "openai.cut_off": {
+      "status": "cut_off",
+      "source": "docs",
+      "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026"
+    },
+    "openai.content_filter": {
+      "status": "blocked",
+      "source": "docs",
+      "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026"
+    },
+    "openai.refusal": {
+      "status": "blocked",
+      "source": "docs",
+      "text": "I can\u2019t help with that."
+    },
+    "openai.failed": {
+      "status": "error",
+      "source": "docs",
+      "errorKind": "server",
+      "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026",
+      "note": "mid-stream error: response.error.code server_error -> server, status 0"
+    },
+    "openai.broken": {
+      "status": "error",
+      "source": "docs",
+      "errorKind": "stream_broken",
+      "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026"
+    },
+    "gemini.complete": {
+      "status": "complete",
+      "source": "docs",
+      "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026",
+      "usage": {
+        "input": 2100,
+        "output": 300,
+        "cacheRead": 1500,
+        "cacheWrite": 0
+      }
+    },
+    "gemini.cut_off": {
+      "status": "cut_off",
+      "source": "docs",
+      "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026"
+    },
+    "gemini.safety": {
+      "status": "blocked",
+      "source": "docs",
+      "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026"
+    },
+    "gemini.other": {
+      "status": "cut_off",
+      "source": "docs",
+      "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026"
+    },
+    "gemini.prompt_blocked": {
+      "status": "blocked",
+      "source": "docs",
+      "text": ""
+    },
+    "gemini.broken": {
+      "status": "error",
+      "source": "docs",
+      "errorKind": "stream_broken",
+      "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026"
+    },
+    "xai.complete": {
+      "status": "complete",
+      "source": "docs",
+      "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026",
+      "usage": {
+        "input": 2100,
+        "output": 280,
+        "cacheRead": 1900,
+        "cacheWrite": 0
+      }
+    },
+    "xai.cut_off": {
+      "status": "cut_off",
+      "source": "docs",
+      "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026"
+    },
+    "xai.content_filter": {
+      "status": "blocked",
+      "source": "docs",
+      "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026"
+    },
+    "xai.broken": {
+      "status": "error",
+      "source": "docs",
+      "errorKind": "stream_broken",
+      "text": "Death leaned on the railing and counted the cards twice. \u201cTwo hundred,\u201d Immanuel said \u2014 and that was that\u2026"
+    }
   }
- }
 }

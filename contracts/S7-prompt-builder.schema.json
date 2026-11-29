@@ -7,39 +7,218 @@
     "canonInput": {
       "type": "array",
       "description": "Active canon docs in order",
-      "items": { "type": "object", "required": ["name", "text"], "properties": { "name": { "type": "string" }, "text": { "type": "string" } } }
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "text"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      }
     },
     "canonRules": {
-      "description": "formatCanon: empty array -> empty string. Otherwise every doc's text appears in full, byte for byte, in order, each inside its own <document title=\"...\"> ... </document> with the title's double quotes replaced by single quotes, all inside one <canon> ... </canon>, after a short line telling the model that canon specifics are fixed and must not be flattened, simplified, genericised or contradicted."
+      "description": "formatCanon: empty array -> empty string. Otherwise every doc's text appears in full, byte for byte, in order, each inside its own <document title=\"...\"> ... </document> with the title's double quotes replaced by single quotes, all inside one <canon> ... </canon>, after the exact CANON_HEADER sentence given in plan/06c-wording.md."
     },
     "task": {
       "oneOf": [
-        { "type": "object", "additionalProperties": false, "required": ["type", "prompt"], "properties": { "type": { "const": "draft" }, "prompt": { "type": "string", "minLength": 1 } } },
-        { "type": "object", "additionalProperties": false, "required": ["type", "prompt"], "properties": { "type": { "const": "improve" }, "prompt": { "type": "string", "minLength": 1 } } },
-        { "type": "object", "additionalProperties": false, "required": ["type", "prompt", "draft"], "properties": { "type": { "const": "critique" }, "prompt": { "type": "string" }, "draft": { "type": "string", "minLength": 1 } } },
         {
-          "type": "object", "additionalProperties": false, "required": ["type", "prompt", "drafts", "blind"],
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "prompt"
+          ],
           "properties": {
-            "type": { "const": "compare" }, "prompt": { "type": "string" }, "blind": { "type": "boolean" },
-            "drafts": { "type": "array", "minItems": 2, "items": { "type": "object", "required": ["label", "text", "authorName"], "properties": { "label": { "type": "string" }, "text": { "type": "string" }, "authorName": { "type": "string", "description": "e.g. 'Claude (claude-opus-5-5)' or 'Trizzy'; left out of the prompt entirely when blind" } } } }
+            "type": {
+              "const": "draft"
+            },
+            "prompt": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         },
-        { "type": "object", "additionalProperties": false, "required": ["type", "draft", "checkName", "checkInstructions"], "properties": { "type": { "const": "check" }, "draft": { "type": "string", "minLength": 1 }, "checkName": { "type": "string" }, "checkInstructions": { "type": "string", "minLength": 1 } } },
         {
-          "type": "object", "additionalProperties": false, "required": ["type", "prompt", "draft", "feedback"],
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "prompt"
+          ],
           "properties": {
-            "type": { "const": "revise" }, "prompt": { "type": "string" }, "draft": { "type": "string", "minLength": 1 },
-            "feedback": { "type": "array", "minItems": 1, "items": { "type": "object", "required": ["source", "text"], "properties": { "source": { "type": "string", "description": "e.g. 'Critique by Gemini' or 'Check: Flattening (Claude)'" }, "text": { "type": "string", "description": "The critique text, or the check's findings written out as quote / problem / fix" } } } }
+            "type": {
+              "const": "improve"
+            },
+            "prompt": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "prompt",
+            "draft"
+          ],
+          "properties": {
+            "type": {
+              "const": "critique"
+            },
+            "prompt": {
+              "type": "string"
+            },
+            "draft": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "prompt",
+            "drafts",
+            "blind"
+          ],
+          "properties": {
+            "type": {
+              "const": "compare"
+            },
+            "prompt": {
+              "type": "string"
+            },
+            "blind": {
+              "type": "boolean"
+            },
+            "drafts": {
+              "type": "array",
+              "minItems": 2,
+              "items": {
+                "type": "object",
+                "required": [
+                  "label",
+                  "text",
+                  "authorName"
+                ],
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "authorName": {
+                    "type": "string",
+                    "description": "e.g. 'Claude (claude-opus-5-5)' or 'Trizzy'; left out of the prompt entirely when blind"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "draft",
+            "checkName",
+            "checkInstructions"
+          ],
+          "properties": {
+            "type": {
+              "const": "check"
+            },
+            "draft": {
+              "type": "string",
+              "minLength": 1
+            },
+            "checkName": {
+              "type": "string"
+            },
+            "checkInstructions": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "prompt",
+            "draft",
+            "feedback"
+          ],
+          "properties": {
+            "type": {
+              "const": "revise"
+            },
+            "prompt": {
+              "type": "string"
+            },
+            "draft": {
+              "type": "string",
+              "minLength": 1
+            },
+            "feedback": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "source",
+                  "text"
+                ],
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "description": "e.g. 'Critique by Gemini' or 'Check: Flattening (Claude)'"
+                  },
+                  "text": {
+                    "type": "string",
+                    "description": "The critique text, or the check's findings written out as quote / problem / fix"
+                  }
+                }
+              }
+            }
           }
         }
       ]
     },
     "output": {
-      "type": "object", "additionalProperties": false, "required": ["system", "user"],
-      "properties": { "system": { "type": "string", "minLength": 1 }, "user": { "type": "string", "minLength": 1 } }
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "system",
+        "user"
+      ],
+      "properties": {
+        "system": {
+          "type": "string",
+          "minLength": 1
+        },
+        "user": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
     },
     "rules": {
-      "description": "1. Every draft, prompt and feedback text given appears in 'user' in full, unchanged, inside its own tag (<request>, <draft label=\"A\">, <feedback source=\"...\">). 2. compare with blind=true: no authorName, provider name or model name appears anywhere in system or user. 3. check: system ends with the output format of S8 (one JSON object: verdict, summary, findings[{quote, issue, fix, severity}]) and tells the model that every quote must be copied exactly from the draft; nothing about checking the canon itself (approved answer 3: checks run on drafts only). 4. improve: asks for a fuller drafting prompt that keeps every specific in the request, names the canon specifics the scene needs, and ends with a list of open questions instead of deciding them. 5. revise: asks for the whole revised draft only (no commentary), keeping everything the feedback didn't ask to change. 6. draft: asks for the scene only, followed by a 'Canon used / New continuity choices' note. 7. No task text contains a key."
+      "description": "1. Every draft, prompt and feedback text given appears in 'user' in full, unchanged, inside its own tag (<request>, <draft label=\"Draft A\">, <feedback source=\"...\">). 2. compare with blind=true: the builder adds no authorName, provider name or model name anywhere in system or user (text the drafts or prompt themselves contain is passed through unchanged under rule 1). 3. check: system ends with the output format of S8 (one JSON object: verdict, summary, findings[{quote, issue, fix, severity}]) and tells the model that every quote must be copied exactly from the draft; nothing about checking the canon itself (approved answer 3: checks run on drafts only). 4. improve: asks for a fuller drafting prompt that keeps every specific in the request, names the canon specifics the scene needs, and ends with a list of open questions instead of deciding them. 5. revise: asks for the whole revised draft only (no commentary), keeping everything the feedback didn't ask to change. 6. draft: asks for the scene only, followed by a 'Canon used / New continuity choices' note. 7. No task text contains a key. 8. The exact instruction texts are in plan/06c-wording.md and are used word for word."
     }
   }
 }

@@ -2,10 +2,14 @@
 
 Each file has: what it is for, what goes in and out, its functions (signatures), the steps it takes, and its promises. A promise is a plain sentence a test can prove or disprove. Every promise has an id (`P-<file>-<n>`); step 10 writes one test per promise.
 
+Two companion files are part of this plan and are given to every builder who needs them:
+- `06b-ui-contract.md`: the exact labels and `data-testid` of every control and status the end-to-end test touches.
+- `06c-wording.md`: every instruction text sent to the models, word for word.
+
 Ground rules for every file:
-- Plain JavaScript ES modules, no build step, no packages. Node 18+ for the server and tests; current Chrome, Edge and Firefox for the app.
+- Plain JavaScript ES modules, no build step, no packages. Node 22+ for the server and tests; current Chrome, Edge and Firefox for the app.
 - Logic files take what they need as arguments (fetch, storage, clock, sleep) instead of reaching for globals, so tests can hand them fakes. Only `public/js/app.js` and the `ui/` files touch the page.
-- No file but `caller.js` and `keys.js` ever handles a key. No file writes a key to the console.
+- Keys are stored only by `store/keys.js`. Other files receive a key only as a function argument, use it for that call, and never store, log or return it (except `request.js` putting it in the auth header). No file writes a key to the console.
 - Contracts are in `contracts/`. "Matches S4 session" means valid against that schema.
 
 ---
@@ -14,21 +18,22 @@ Ground rules for every file:
 
 ### `package.json`
 For: lets `npm start` and `npm test` work. No dependencies.
-- 1. name `write-me-or-fight-me`, version `0.1.0`, `"type": "module"`, `"engines": {"node": ">=18"}`.
-- 2. scripts: `start` = `node server.js`; `test` = `node --test tests/unit/`; `test:e2e` = `node tests/e2e/run.mjs`.
+- 1. name `write-me-or-fight-me`, version `0.1.0`, `"type": "module"`, `"engines": {"node": ">=22"}`.
+- 2. scripts: `start` = `node server.js --open`; `test` = `node --test "tests/unit/*.test.js"`; `test:e2e` = `node tests/e2e/run.mjs`.
 - 3. no `dependencies`, no `devDependencies` (Playwright is already on the test machine; the e2e runner says so in plain words if it isn't).
 Promises:
 - P-package-1: `dependencies` and `devDependencies` are absent or empty.
-- P-package-2: `npm start` runs `server.js`.
+- P-package-2: `npm start` runs `server.js --open`; `npm test` uses the quoted glob so it works on Node 22.
 
 ### `server.js` (S1)
 For: serves the app on this computer only.
-Signatures: `export function createServer({ root, version }) → http.Server`; `export async function start({ port, root }) → { server, url } | { alreadyRunning: true, url }`; run directly → `start()` with `PORT` or 5177.
+Signatures: `export function createServer({ root, version }) → http.Server`; `export async function start({ port, root, open = false, opener }) → { server, url } | { alreadyRunning: true, url }` where `opener(url)` defaults to the S1 platform command; run directly → `start({ port: PORT or 5177, root: <repo>/public, open: process.argv.includes('--open') })`, and on a thrown error print its message and exit 1.
 - 1. On each request: refuse methods other than GET/HEAD with 405.
 - 2. `/api/ping` → JSON `{ok, app, version}`.
 - 3. Decode the path; if it contains `..`, a backslash or a NUL, or the resolved file is not inside `root`, answer 404. Directory → its `index.html`.
 - 4. Serve the file with the content-type for its extension, `Cache-Control: no-store`, and the S1 Content-Security-Policy on every response including errors.
 - 5. `start`: listen on 127.0.0.1. On EADDRINUSE, fetch `/api/ping` on that port: if it is this app, return `alreadyRunning`; else throw an error whose message is the S1 plain sentence.
+- 6. `url` is always `http://localhost:<port>`. If `open`, call `opener(url)` once (after listening, or when already running), ignoring any error it throws.
 Promises:
 - P-server-1: `GET /` returns `public/index.html` with `text/html`.
 - P-server-2: `GET /js/app.js` returns `text/javascript`.
@@ -40,18 +45,19 @@ Promises:
 - P-server-8: the server listens on 127.0.0.1 only (its address is 127.0.0.1).
 - P-server-9: starting a second time on the same port returns `alreadyRunning` instead of crashing.
 - P-server-10: if another program holds the port, `start` fails with the S1 sentence naming the port.
+- P-server-11: with `open: true`, `start` calls the given opener exactly once with `http://localhost:<port>`, both when it starts listening and when it finds itself already running; an opener that throws doesn't stop the server. With `open: false` it is never called.
+- P-server-12: the returned `url` uses `localhost`, never `127.0.0.1`.
 
 ### `start-windows.bat` (S12)
 For: double-click start on Windows.
 - 1. `cd /d "%~dp0"`; check `where node`; if missing, print the S12 message, `start https://nodejs.org`, `pause`, exit.
-- 2. Check the major version with `node -e "process.exit(+process.versions.node.split('.')[0] < 18 ? 1 : 0)"`; if old, print the S12 message and pause.
+- 2. Check the major version with `node -e "process.exit(+process.versions.node.split('.')[0] < 22 ? 1 : 0)"`; if old, print the S12 message with the output of `node -v`, pause, exit.
 - 3. Run `node server.js --open`; if it exits with an error, `pause` so the message stays readable.
 Promises:
 - P-bat-1: every line ends in CRLF.
 - P-bat-2: it contains the three S12 messages exactly.
 - P-bat-3: it never runs `npm install`.
-(`--open` handling is in `server.js`: after listening, or when already running, it opens the URL with `cmd /c start "" <url>` on Windows, `open` on Mac, `xdg-open` elsewhere, and ignores a failure to open.)
-- P-server-11: with `--open`, the server calls the injected opener exactly once with `http://localhost:<port>` after it is listening, or when already running.
+- P-bat-4: it runs `node server.js --open`, and exits after the pause in both the missing-Node and old-Node branches.
 
 ---
 
@@ -121,27 +127,31 @@ Promises:
 
 ### `public/js/providers/stream.js` (S3 reading)
 For: turns one provider's events into text pieces and a final outcome.
-Signatures: `newState() → state`; `readEvent(provider, event, state) → { text?: string, error?: callError-ish {kind, detail}, done?: true }`; `finish(provider, state) → { status, stopReason, servedModel, usage, warning, errorKind? }`.
+Signatures: `newState() → state`; `readEvent(provider, event, state) → { text?: string, error?: object, done?: true }` where `error` is the provider's raw in-stream error payload (the caller turns it into a callError with `errors.streamError`); `finish(provider, state) → { status, stopReason, servedModel, usage, warning, errorKind? }` with `usage` per the S3 usage table.
 - 1. Parse `data` as JSON (ignore events that aren't JSON, except `[DONE]`).
 - 2. Per the S3 stream table: return visible text; skip hidden thinking; record usage, served model and stop reason in state; mark `ended` when the provider's end marker arrives.
 - 3. `finish`: if not `ended` → status `error`, errorKind `stream_broken`. Else map the stop reason with the S3 stop table to complete / cut_off / blocked; unknown reasons → cut_off with a warning naming the raw reason. Warnings are the plain sentences in step 6's message list (below).
-- 4. In-stream errors (Anthropic `error` event, OpenAI `response.failed` / `error`, Gemini `error`, xAI `error`) → `{error: {kind, detail}}` using `errors.js` kind rules.
+- 4. In-stream errors (Anthropic `error` event, OpenAI `response.failed` / `error`, Gemini `error`, xAI `error`) → `{ error: <that event's JSON> }`.
+- 5. Warnings are the cut-off / blocked / unknown-stop rows of the message table: message and action joined with one space.
 Promises:
 - P-stream-1: for every fixture in `contracts/fixtures/streams.json`, the joined text and the final status (and errorKind) equal the index.
 - P-stream-2: "SECRET THINKING" never appears in any text from any fixture.
-- P-stream-3: usage numbers for each `*.complete` fixture equal the values in the fixture (Gemini output = candidates + thoughts).
+- P-stream-3: usage for each `*.complete` fixture equals the `usage` given for it in `streams.json` (computed per the S3 usage table).
 - P-stream-4: every cut_off and blocked outcome has a non-empty warning; complete has `warning: null`.
 - P-stream-5: OpenAI refusal text counts as blocked, and the refusal text is kept as the text.
 - P-stream-6: Gemini `promptFeedback.blockReason` with no candidates gives blocked with a warning naming the reason.
 
 ### `public/js/providers/errors.js` (S3 errors)
 For: turns a failed HTTP answer into an S2 callError with plain words.
-Signatures: `classifyError(provider, status, bodyText, key) → callError`; `networkError(provider, err) → callError`.
+Signatures: `classifyError(provider, status, bodyText, { key, model }) → callError`; `streamError(provider, errorPayload, { key, model }) → callError` (an error that arrived inside a stream, mapped by the S3 mid-stream table, status 0); `makeError(provider, kind, { status = 0, model = '', detail = '', key = '' }) → callError` (used for `network` and `stream_broken`, and by the other two); `networkError(provider, err, { model }) → callError` = `makeError(provider, 'network', …)`.
 - 1. Parse `bodyText` as JSON whatever its label; unwrap a one-item array (Gemini); pull out the provider's message and code fields per S3.
 - 2. Choose the kind from the S3 error table, checking body fields before falling back on status.
-- 3. Fill `message` and `action` from the message list below; `detail` = provider message, trimmed to 600 characters, with the key (and the key's middle if the provider echoed it masked) replaced by `[key removed]`; `retryable` true for rate_limit, server, overloaded, network.
+- 3. `makeError` fills `message` and `action` from the message table at the end of this file (`<Label>`, `<Company>` from the registry, `<model>`, `<status>`); `detail` = provider message, trimmed to 600 characters, with every occurrence of the key replaced by `[key removed]` (only when the key is at least 8 characters, so an empty key never changes the text); `retryable` true for rate_limit, server, overloaded, network.
 Promises:
-- P-errors-1: every sample in `contracts/fixtures/errors.json` gives its `expect_kind`.
+- P-errors-1: every sample in `contracts/fixtures/errors.json`, classified with its own `key`, gives its `expect_kind`.
+- P-errors-7: `streamError` maps the two mid-stream fixtures (`anthropic.midstream_error`, `openai.failed`) to overloaded and server with status 0.
+- P-errors-8: `makeError` with an empty key leaves `detail` exactly as given.
+- P-errors-9: messages containing `<model>` show the model passed in.
 - P-errors-2: a body that is not JSON still gives a callError, with the raw text (trimmed) as detail.
 - P-errors-3: if the body contains the key, `detail` does not.
 - P-errors-4: message and action are never empty and name the provider by its label.
@@ -161,10 +171,10 @@ Promises:
 
 ### `public/js/caller.js` (S2)
 For: the only door to the outside. Runs calls with limits, retries and Stop.
-Signature: `createCaller({ fetch, sleep, now, getConcurrency }) → { call(request, onEvent) → Promise<callResult>, stop(callId), stopAll(), listModels({provider, key}) → Promise<listModelsResult>, running() → number }`.
+Signature: `createCaller({ fetch, sleep, now, setTimer, clearTimer, getConcurrency, idleMs = 180000 }) → { call(request, onEvent) → Promise<callResult>, stop(callId), stopAll(), listModels({provider, key}) → Promise<listModelsResult>, running() → number }`. `request` is an S2 callRequest; `onEvent` gets S2 callEvents.
 - 1. `call`: emit `queued`; wait for a free slot for that provider (`getConcurrency(provider)`, default 2); emit `started`.
-- 2. `fetch(buildRequest(...))` with an AbortController. Not ok → `classifyError`; network failure → `networkError`.
-- 3. Read with `readSSE` + `readEvent`, emitting `text` events and adding them up; on `{error}` stop reading.
+- 2. `fetch(buildRequest(...))` with an AbortController. Not ok → `classifyError(provider, status, bodyText, {key, model})`; fetch rejects → `networkError`.
+- 3. Read with `readSSE` + `readEvent`, emitting `text` events and adding them up; on `{error}` stop reading and use `streamError`. If no bytes arrive for `idleMs`, abort and finish as `makeError(provider, 'stream_broken', …)`.
 - 4. Result: from `finish`, or the error. If the error is retryable and no text has arrived, emit `retrying` and try again after `retry-after` seconds (if sent, at most 60) or 3 s then 10 s, up to 2 retries.
 - 5. `stop(callId)`: abort; the call resolves within 1 s as `stopped` with its text so far. A queued call that is stopped never starts.
 - 6. Always free the slot (also after errors), so the next queued call starts.
@@ -177,7 +187,9 @@ Promises:
 - P-caller-5: an error after text has arrived is not retried; the text so far is kept in the result.
 - P-caller-6: `stop` resolves the call as `stopped` within 1 s with the text so far; stopping a queued call means fetch is never called for it.
 - P-caller-7: a thrown error inside one call (bad JSON, fetch rejection) never stops other calls, and the slot is freed.
-- P-caller-8: `fetch` is only ever called with one of the four provider hosts, and the key only appears in the auth header (checked over every test call).
+- P-caller-8: every `fetch` goes to the host of the request's own provider (`PROVIDERS[request.provider].host`), and the key appears only in that provider's auth header (checked over every test call).
+- P-caller-11: a stream that sends nothing for `idleMs` ends as error `stream_broken` with the text so far, and frees its slot.
+- P-caller-12: an error result's `error` carries the request's model in its message where the message table uses `<model>`.
 - P-caller-9: `listModels` returns sorted ids on success and a callError on a 401 fixture.
 - P-caller-10: the caller never calls `fetch` unless `call` or `listModels` was called (no calls on create).
 
@@ -189,36 +201,36 @@ Promises:
 Signature: `formatCanon(docs) → string`.
 - 1. No docs → `""`.
 - 2. Wrap each doc text unchanged in `<document title="…">` (double quotes in the name become single quotes), in the given order.
-- 3. Put them inside `<canon>…</canon>` after the fixed-canon sentence from S7.
+- 3. Output = `CANON_HEADER` (from `06c-wording.md`, exported from this file) + `\n\n<canon>\n` + the documents joined by `\n\n` + `\n</canon>`.
 Promises:
 - P-canon-1: each doc's text appears in the output exactly once, byte for byte, in order (tested with a 2 MB text, text containing `</document>`, and Unicode).
 - P-canon-2: `formatCanon([])` is `""`.
-- P-canon-3: the output contains the words "flatten", "simplify", "genericize" and "contradict".
+- P-canon-3: the output starts with `CANON_HEADER` exactly as written in `06c-wording.md`.
 
 ### `public/js/prompts/tasks.js`
 Signature: `buildTask(task) → { system, user }` for the six S7 task types.
-- 1. Pick the task's instruction text (wording written at build time from the reference build's templates, kept in this file).
+- 1. Pick the task's instruction text, word for word from `06c-wording.md` (exported as `INSTRUCTIONS`).
 - 2. Put each given prompt, draft and feedback text, unchanged, in its own tag in `user`.
 - 3. For compare: label drafts; add author names only when `blind` is false.
-- 4. For check: system = check preamble + the check's name and instructions + the S8 output format sentence.
+- 4. Layouts are exactly as in `06c-wording.md` "How each task is laid out". For check: system = `CHECK_PREAMBLE` + name + instructions + `CHECK_FORMAT`.
 Promises:
 - P-tasks-1: every input text appears unchanged in `user` (all six task types).
-- P-tasks-2: blind compare: no author name, provider label or model name appears in system or user; not blind: each author name appears.
-- P-tasks-3: check system contains the check's instructions unchanged and asks for JSON with verdict, summary and findings with quote, issue, fix, severity, and says quotes must be copied exactly.
-- P-tasks-4: no task text asks the model to check the canon itself.
-- P-tasks-5: improve asks to keep every specific, cite canon specifics, and list open questions.
-- P-tasks-6: revise asks for the full revised draft only.
+- P-tasks-2: blind compare (with drafts that don't mention any model): no author name, provider label or model name appears in system or user; not blind: each author name appears in its draft's tag.
+- P-tasks-3: check system equals `CHECK_PREAMBLE` + the layout + `CHECK_FORMAT`, with the check's instructions unchanged.
+- P-tasks-4: each task's system text equals its `06c-wording.md` instruction text exactly (draft, improve, critique, compare, revise).
+- P-tasks-5: the user text for each task follows the `06c-wording.md` layout exactly (tag names, order, blank lines).
+- P-tasks-6: revise feedback items appear in the given order, each in its own `<feedback source="…">` tag.
 - P-tasks-7: the same input always gives the same output.
 - P-tasks-8: an unknown task type throws an error naming the type.
 
 ### `public/js/prompts/starter-checks.js`
 Signature: `export const STARTER_CHECKS` (six `{starterId, name, instructions}`).
 - 1. The six checks from F11 with the names exactly as approved.
-- 2. Instructions taken from the reference build, with the canon fidelity and flattening checks keeping every rule about mechanisms, order, knowledge states, fixed lines and numbers.
+- 2. Instructions word for word from `06c-wording.md`.
 - 3. Frozen.
 Promises:
 - P-starter-1: exactly six, with names "WTF does that mean?", "AI writing failure modes", "Canon fidelity", "Flattening", "Dialogue and voice", "POV and knowledge leaks".
-- P-starter-2: each instruction is at least 200 characters and none mentions JSON (the format comes from tasks.js).
+- P-starter-2: each instruction equals its `06c-wording.md` text exactly.
 
 ---
 
@@ -251,7 +263,7 @@ Promises:
 - P-locate-6: for 500 random passages cut from a real draft and lightly re-punctuated, every one is found at its true position (property test).
 
 ### `public/js/markdown.js` (S10)
-Signature: `renderMarkdown(text) → string`.
+Signatures: `renderMarkdown(text) → string`; `safeMarkdown(text) → Object.freeze({ __safeHtml: renderMarkdown(text) })`, the only shape `ui/dom.js` accepts as HTML.
 - 1. Escape everything.
 - 2. Split into blocks and turn the allowed S10 forms into tags, block by block (fenced code first, then headings, quotes, lists, rules, paragraphs).
 - 3. Inside each non-code block, apply inline forms (code spans first so their contents stay literal, then strong, em, links as text with address, images as alt text); join blocks with newlines.
@@ -259,13 +271,14 @@ Promises:
 - P-markdown-1: `<script>`, `<img onerror=…>`, `javascript:` links and raw HTML come out as visible text, never as tags.
 - P-markdown-2: the output contains only tags from the S10 list and no `=` inside any tag (checked over a set of hostile inputs and every critique in the e2e test).
 - P-markdown-3: headings, bold, italic, code, blockquote, lists and rules render as the S10 tags.
+- P-markdown-4: `safeMarkdown(x)` is frozen and its `__safeHtml` equals `renderMarkdown(x)`.
 
 ---
 
 ## Saving (S4, S5)
 
 ### `public/js/store/workspace.js` (S4)
-Signature: `openWorkspace(indexedDB) → Promise<{ get(id), put(record), remove(id), all(kind), clear(), recoverInterrupted() }>`.
+Signature: `openWorkspace(indexedDB, { persist } = {}) → Promise<{ get(id), put(record), remove(id), all(kind), clear(), recoverInterrupted() }>`. `persist` is `navigator.storage.persist` when available; it is called once on open (asks the browser not to clear the data), and its answer is ignored.
 - 1. Open database `write-me-or-fight-me` version 1 with store `records` (keyPath `id`) and index `kind`.
 - 2. `put`: reject a record that contains a property named `key`, `apiKey` or `keys` anywhere; otherwise store a structured clone.
 - 3. `recoverInterrupted`: in every session, change runs left `queued`/`running` to `stopped` with warning "Closed while running", keeping their text.
@@ -276,6 +289,8 @@ Promises:
 - P-workspace-3: a record containing a `key` property anywhere is rejected and nothing is stored.
 - P-workspace-4: `recoverInterrupted` turns running and queued runs into stopped with the warning and keeps their text; other runs are untouched.
 - P-workspace-5: when opening fails, the error is the plain sentence.
+- P-workspace-6: `all("canon")` returns docs sorted by `order`, then `addedAt`.
+- P-workspace-7: `persist` is called once when given, and opening works when it is missing or throws.
 
 ### `public/js/store/keys.js` (S5)
 Signature: `createKeyStore({ local, session }) → { get(provider), getAll(), set(provider, key), clear(provider), remember(), setRemember(bool) }`.
@@ -296,13 +311,16 @@ Promises:
 ### `public/js/docx.js`
 Signature: `readDocx(arrayBuffer) → Promise<{ text, note? }>`.
 - 1. Find the zip central directory; locate `word/document.xml`; inflate it with `DecompressionStream("deflate-raw")` (or take it as is if stored).
-- 2. Walk the XML: paragraphs `w:p` → lines; `w:t` text; `w:tab` → `\t`; `w:br`/`w:cr` → `\n`; table cells one per line; text inside `w:ins` kept; `w:del` / `w:delText`, comments, headers, footers left out; XML entities decoded.
-- 3. Set `note` when deletions or comments were left out.
+- 2. Walk the XML: paragraphs `w:p` → lines; `w:t` text; `w:tab` → `\t`; `w:br`/`w:cr` → `\n`; table cells one per line; text inside `w:ins` kept; `w:del` / `w:delText` and comments left out; inside `mc:AlternateContent` only `mc:Choice` is read (so text boxes aren't doubled); XML entities decoded.
+- 3. Footnotes (`word/footnotes.xml`) and endnotes (`word/endnotes.xml`), when they have text, are added after the body under a line `--- Footnotes ---` / `--- Endnotes ---`, skipping Word's built-in separator notes.
+- 4. Set `note` naming everything left out or changed: tracked deletions, comments, headers and footers (if the file has any), automatic list numbering (if any paragraph has `w:numPr`), and that footnotes/endnotes were moved to the end.
 Promises:
 - P-docx-1: a real Word file made for the test gives its paragraphs, in order, exactly.
 - P-docx-2: tabs, line breaks, tables, `&amp;` and Unicode come through as stated.
 - P-docx-3: tracked deletions are left out and tracked insertions kept, with a note.
 - P-docx-4: a file that isn't a zip, or has no `word/document.xml`, throws an error with a plain sentence.
+- P-docx-5: a text box stored as `mc:Choice` + `mc:Fallback` appears once.
+- P-docx-6: footnote text appears after `--- Footnotes ---`, and the note says so; a file with headers or numbered lists gets a note naming them.
 
 ### `public/js/canon-reader.js` (S6)
 Signature: `readCanonFile(file) → Promise<S6 result>`.
@@ -316,18 +334,19 @@ Promises:
 - P-reader-4: a 5 MB file comes back whole (length checked).
 
 ### `public/js/files.js` (S11)
-Signatures: `makeBackup(records, savedKeys, now) → string`; `readBackup(text, existingIds) → { records, replacing } | { ok:false, error }`; `makeChecksFile(checks, savedKeys) → string`; `readChecksFile(text, existingNames) → { checks } | { ok:false, error }`; `sessionToMarkdown(session) → string`; `containsKey(text, savedKeys) → boolean`.
+Signatures: `makeBackup(records, savedKeys, now) → string`; `readBackup(text, existingIds) → S11 importResult`; `makeChecksFile(checks, savedKeys) → string`; `readChecksFile(text, existingNames, now) → S11 importResult` (records are new S4 check records); `sessionToMarkdown(session, savedKeys) → string`; `containsKey(text, savedKeys) → boolean` (keys shorter than 8 characters are ignored).
 - 1. Make the S11 object, `JSON.stringify` with 2-space indent, then refuse (throw the plain sentence) if `containsKey`.
 - 2. Read: parse JSON, check `app`, `kind`, `version`, validate each record's required fields; any problem → `{ok:false, error}` naming it, and nothing imported.
-- 3. Markdown export in the S11 order.
+- 3. Markdown export in the S11 order, with a status line for every run that isn't complete; then refuse if `containsKey`.
 Promises:
 - P-files-1: a backup read back gives the same records.
-- P-files-2: if any saved key's value is inside any record, `makeBackup` and `makeChecksFile` refuse with a plain sentence.
+- P-files-2: if any saved key's value is inside the output, `makeBackup`, `makeChecksFile` and `sessionToMarkdown` refuse with a plain sentence.
 - P-files-3: a backup never includes anything from key storage (it is given records only, and the output contains no saved key).
 - P-files-4: wrong app, wrong kind, newer version, broken JSON each give `ok:false` with a sentence, and no records.
 - P-files-5: `readBackup` reports which ids already exist, so the app can ask before replacing.
 - P-files-6: imported checks get new names with " (2)" when the name is taken.
-- P-files-7: session Markdown has the sections in S11 order, draft and critique text unchanged, and "(not found in draft)" next to findings S9 couldn't find.
+- P-files-7: session Markdown has the sections in S11 order, draft and critique text unchanged, and "(not found in draft)" next to findings S9 couldn't find, "(about something missing)" for empty quotes.
+- P-files-8: a cut-off, blocked, stopped or failed draft gets its S11 status line in the Markdown.
 
 ---
 
@@ -335,10 +354,11 @@ Promises:
 
 ### `public/js/session.js`
 For: pure changes to a session object, so the screens stay simple.
-Signatures: `newSession(prompt, now) → session`; `addModelDraft(session, provider, model) → {session, draft}`; `addOwnDraft(session, text) → {session, draft}`; `addRevision(session, fromDraftId, usedIds, provider, model) → {session, draft}`; `applyRunEvent(run, event) → run`; `nextLabel(session) → string`; `feedbackFor(draft, usedIds) → feedback[]`.
-- 1. New drafts get the next unused label (labels are never reused, even after a delete).
-- 2. `applyRunEvent`: queued/started set status; text appends; done copies the result fields; retrying keeps status running and sets a warning "Retrying: <message>".
-- 3. `feedbackFor`: critiques as their text; check results as one line per finding "Quote: … / Problem: … / Fix: …".
+Signatures: `newSession(prompt, now) → session`; `newRun(provider, model, now, canonSent) → run`; `addModelDraft(session, run) → {session, draft}`; `addOwnDraft(session, text) → {session, draft}`; `addRevision(session, fromDraftId, usedIds, run) → {session, draft}`; `removeDraft(session, draftId) → session`; `addCritique(session, draftId, run)`, `addCheck(session, draftId, check, run)`, `addCompare(session, draftIds, blind, run)` → session; `findRun(session, runId) → run | null`; `updateRun(session, runId, event, now) → session`; `setCheckParsed(session, runId, parsed, located) → session`; `applyRunEvent(run, event) → run`; `feedbackFor(session, usedIds) → feedback[]`.
+- 1. New drafts get `labelFor(session.nextLabelIndex)`, then `nextLabelIndex` goes up by one (labels are never reused, even after `removeDraft`).
+- 2. `applyRunEvent`: queued → status queued; started → running; text appends; retrying keeps status running and sets warning "Retrying: <error.message>"; done copies exactly `status, text, usage, stopReason, servedModel, ms, warning` and `error` when present (nothing else).
+- 3. `updateRun` finds the run anywhere in the session (a draft's run, critiques, checks' runs, compares) by id, applies the event, and for a draft's run sets `draft.text = run.text`; updates `updatedAt`.
+- 3b. `feedbackFor`: for each used id in order: a critique run → `{source: "Critique by <Label> (<model>)", text}`; a check result → `{source: "Check: <name> (<Label>)", text}` where text is one block per finding "Quote: … / Problem: … / Fix: …", leaving out findings whose quote was not found in the draft (an empty quote is kept, written as "Quote: (about something missing)").
 - 4. Never changes a draft's text once complete; a revision is always a new draft with `revisedFrom`.
 Promises:
 - P-session-1: labels go A, B, C… and are not reused after a draft is deleted.
@@ -346,25 +366,42 @@ Promises:
 - P-session-3: `addRevision` never changes the original draft and sets `revisedFrom` with the used ids.
 - P-session-4: `applyRunEvent` over a whole fixture's events gives the final run with the full text.
 - P-session-5: every session produced matches the S4 session schema.
+- P-session-6: `updateRun` reaches runs in all four places, and keeps `draft.text` equal to its run's text after every event.
+- P-session-7: `feedbackFor` leaves out findings located as not found, and keeps empty-quote findings.
+- P-session-8: `removeDraft` removes the draft and its results; the next draft still gets a new label.
 
 ### `public/js/actions.js`
-For: what each Studio button does, start to finish: build the task, call the models, save as results arrive.
-Signature: `createActions({ caller, keys, workspace, settings, now, onChange }) → { improve(prompt, providers), draft(prompt, providers), ownDraft(text), critique(draftIds, providers), compare(draftIds, providers, blind), check(draftIds, checkIds, providers), revise(draftId, usedIds, provider), stop(runId), stopAll() }`.
-- 1. Check every chosen provider has a key; if not, start nothing and return `{ok:false, error:"Add a <label> key in Settings first."}`.
-- 2. Load the active canon docs; `formatCanon`; record `canonSent`.
-- 3. Create the runs in the session first and save, then start all calls at once through `caller.call` (each provider limited by the caller).
-- 4. On each event: `applyRunEvent`, save at most every 500 ms per run and always on `done`, call `onChange`.
-- 5. Check runs: on done, `readFindings`, then `locateQuote` for each finding, saved on the check result.
-- 6. Revise: use the draft's own model, or the chosen provider for my own draft.
+For: what each Studio button does, start to finish: build the task, call the models, save as results arrive. It is the only owner of the open session and the prompt record while the app runs, so parallel runs never overwrite each other.
+Signature: `createActions({ caller, keys, workspace, getSettings, now, onChange }) → { load(), state(), setPrompt(text), setOwnDraftBox(text), openSession(id), improve(providers), usePrompt(runId), undoPrompt(), draft(providers, { newSession }), ownDraft(text), critique(draftIds, providers), compare(draftIds, providers, blind), check(draftIds, checkIds, providers), revise(draftId, usedIds, provider), removeDraft(draftId), rerun(runId), stop(runId), stopAll() }`.
+- `getSettings()` is read at the moment each call starts, so a model or limit changed in Settings is used by the next call (F3).
+- `state()` → `{ prompt: promptDraft record, session: open session or null }`. `load()` reads both from the workspace (`settings.studio.openSessionId`).
+- Every action returns `{ ok: true }` or `{ ok: false, error: "<plain sentence>" }` and never throws.
+Steps:
+- 1. Check every chosen provider has a key; if not, start nothing and return `{ok:false, error:"Add a <Label> key in Settings first."}` naming the first missing one. Nothing chosen → `"Pick at least one model first."`
+- 2. Load the active canon docs (sorted as S4 says); `formatCanon`; record `canonSent` on each run.
+- 3. Add the runs to the session (or the prompt record for improve) and save, then start all calls at once through `caller.call`, each with the provider's settings from `getSettings()` and `callId` = run id.
+- 4. On each event: `session.updateRun`, save at most every 500 ms per session and always on `done`, call `onChange`. Saves are queued one at a time per record, so the last state always wins.
+- 5. `draft(providers, {newSession})`: with `newSession` true (the Generate drafts button) a new session is made from the prompt box, saved, and set as `settings.studio.openSessionId`; with false (More drafts) the drafts are added to the open session using its own prompt.
+- 6. `improve`: results go in the prompt record's `improvements` (replacing earlier ones). `usePrompt(runId)` saves the old text in `previous` and puts the result in the box; `undoPrompt` puts `previous` back.
+- 7. Check runs: on done, `readFindings`, then `locateQuote` for each finding, saved with `setCheckParsed`.
+- 8. `revise`: a model draft is revised by its own provider and model; my own draft by the provider passed in. The feedback is `feedbackFor(session, usedIds)`.
+- 9. `rerun(runId)`: runs the same task again as a new run placed next to the old one (a draft gets a new column with a new label and the same author; a critique, check, compare or improvement is added beside the old one). The old run is never changed (F15, failure 5).
+- 10. `stop(runId)` / `stopAll()` pass to the caller; works for every kind of run.
 Promises:
 - P-actions-1: drafting with 4 providers starts 4 calls without waiting for any to finish, and one provider failing still leaves the other three complete.
-- P-actions-2: every call gets the full canon block of the active docs, and the run records which docs went with their sizes.
+- P-actions-2: every call gets the full canon block of the active docs, in S4 order, and the run records which docs went with their sizes.
 - P-actions-3: a missing key starts no calls and returns the plain sentence.
-- P-actions-4: after each `done`, the saved session matches S4 and holds the final text.
+- P-actions-4: after each `done`, the saved session matches S4 and holds the final text; with four runs finishing at the same moment, all four final texts are in the saved session.
 - P-actions-5: a check result holds the parsed findings and a location for each; a quote not in the draft is located as not found.
-- P-actions-6: revise adds a new draft and never changes the one it came from.
+- P-actions-6: revise adds a new draft, uses the original draft's own provider and model, and never changes the original.
 - P-actions-7: no function calls the caller unless it was called itself (nothing runs on create or on load).
 - P-actions-8: compare with blind true sends a prompt with no model names.
+- P-actions-9: a model, effort, max length or temperature changed in settings between two calls is used by the second call's request.
+- P-actions-10: canon text edited and saved is what the next call sends; a doc switched off is not sent.
+- P-actions-11: `rerun` works for all five run kinds, adds a new run, and leaves the old one unchanged.
+- P-actions-12: `stop` works on a running critique, check, compare and improvement, not only drafts.
+- P-actions-13: Generate drafts makes a new session and sets it as open; More drafts adds to the open one with new labels.
+- P-actions-14: usePrompt then undoPrompt restores the exact old prompt text.
 
 ---
 
@@ -387,21 +424,23 @@ Promises:
 - P-css-1: at 390 px wide no page has horizontal scroll (e2e).
 
 ### `public/js/ui/dom.js`
-Signature: `h(tag, props, ...children) → Element`; `clear(el)`; `text(str) → Text`.
+Signature: `h(tag, props, ...children) → Element`; `clear(el)`; `text(str) → Text`. Props: `class`, `dataset`, `testid` (sets `data-testid`), `on<event>` listeners, `html` (see step 3), and any other property set as an attribute.
 - 1. Create elements; set properties and `on*` listeners from props.
 - 2. Children: strings become text nodes (never HTML), arrays flatten, null/false skipped.
-- 3. The only way HTML strings enter the page is `h("div", {html: renderMarkdown(x)})`, and `html` is only accepted from `markdown.js` output (wrapped in a marker object).
+- 3. The only way HTML enters the page is `h("div", { html: safeMarkdown(x) })`: `html` must be a frozen object with a string `__safeHtml` (from `markdown.js`); anything else throws "html must come from safeMarkdown".
 Promises:
 - P-dom-1: a string child with `<b>` shows as text.
-- P-dom-2: `html` given as a plain string throws; given as the markdown marker, it is inserted.
+- P-dom-2: `html` given as a plain string or an unfrozen object throws; given as `safeMarkdown(x)` output, it is inserted.
+- P-dom-3: `testid: "x"` sets `data-testid="x"`.
 
 ### `public/js/ui/settings.js`, `canon.js`, `checks.js`, `sessions.js`, `studio.js`
-For: one screen each. Each exports `render(container, ctx)` where `ctx = { state, actions, keys, workspace, go(view) }`, and re-renders only its own container.
+For: one screen each. Each exports `render(container, ctx)` where `ctx = { actions, caller, keys, workspace, getSettings, saveSettings(settings), go(view) }`, and re-renders only its own container. Labels and `data-testid`s are exactly those in `06b-ui-contract.md`.
 - settings: per provider: key box (shows `…1234` once saved), Test key (calls `caller.listModels`, shows "Key works: N models" or the error message and action), model picker filled from the list with free typing allowed, effort, temperature (hidden for Claude), max length, calls at once; "Remember keys on this computer"; Backup and Restore buttons.
 - canon: drop zone and file picker (several files), list of docs with on/off, rename, view/edit text, delete with confirm; shows chars and words and the reader's note; total size of active canon.
 - checks: list, New, edit name and instructions, Copy, Delete with confirm, Restore starter checks, Import and Export.
 - sessions: list newest first with title, date and draft count; Open; Rename; Delete with confirm; Export Markdown.
-- studio: prompt box (saved as you type), Improve with chips per provider and "Use this prompt" / Undo; Generate drafts with provider chips; draft columns (label, author, model, status, words, time, tokens, warning in plain words, Stop, Run again); Add my own draft; Critique / Compare (blind toggle) / Run checks with check picker; findings list per draft with severity, quote, problem, fix, "not found in draft" tag; clicking a finding highlights it in the draft (`<mark>` placed with S9 positions over plain text); Revise from selected critiques/findings.
+- studio: prompt box (saved as you type), Improve with chips per provider and "Use this prompt" / Undo; Generate drafts and More drafts with provider chips; draft columns (label, author, model, status, words, time, tokens, "Canon sent: N documents, X characters", warning in plain words, Stop, Run again, Delete); Add my own draft (box saved as you type); Critique / Compare (blind toggle) / Run checks with check picker; every critique, check, compare and improvement shows its own status, Stop and Run again; findings list per draft with severity, quote, problem, fix, and a "not found in draft" or "about something missing" tag; clicking a found finding highlights it in the draft (`<mark>` placed with S9 positions over plain text); Revise from selected whole critiques and check results.
+- While runs stream, the studio redraws at most once per animation frame and only the columns whose runs changed; it never rebuilds the prompt box or the own-draft box while someone is typing in them.
 Steps (all screens): 1. read state; 2. build with `h()`; 3. wire buttons to `actions` / `workspace` / `keys`; 4. on change, save and re-render the screen.
 Promises (proved in the e2e test, step 10):
 - P-ui-1: with no keys saved the app opens on Settings; with any key it opens on Studio.
@@ -421,12 +460,16 @@ Promises (proved in the e2e test, step 10):
 - P-ui-15: Backup, then clear, then Restore gives back everything, and the backup file contains no key.
 - P-ui-16: no request leaves the page except to the four provider hosts and the local server, and only after a button press (network log checked over the whole e2e run).
 - P-ui-17: every error shown has a "what to do" sentence.
+- P-ui-20: each model result shows how much canon was sent with it.
+- P-ui-21: text typed in the own-draft box survives four drafts streaming and a reload.
+- P-ui-22: Run again and Stop exist on critiques, checks, compares and improvements, and work.
+- P-ui-23: Revise on my own draft asks which model to use.
 - P-ui-18: checks screen: create, edit, copy, delete, import, export, restore starters all work and persist.
 - P-ui-19: sessions screen: open, rename, delete, export Markdown.
 
 ### `public/js/app.js`
 For: starts the app and switches screens.
-- 1. Open the workspace (show the plain error full-screen if it fails), run `recoverInterrupted`, load settings (create defaults and the six starter checks on first run).
+- 1. Open the workspace with `navigator.storage.persist` (show the plain error full-screen if it fails), run `recoverInterrupted`, load settings (create defaults and the six starter checks on first run).
 - 2. Create keys store, caller (with `window.fetch`), actions.
 - 3. Route by `location.hash` (`#studio`, `#canon`, …), defaulting per P-ui-1; render the screen; show "Saved" / "Saving…" in the status line.
 Promises: covered by P-ui-1, P-ui-14, P-ui-16.
